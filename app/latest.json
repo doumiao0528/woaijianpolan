@@ -1,15 +1,15 @@
 {
- "version": "1.6.2",
- "notes": "通貨行情讀取變快",
+ "version": "1.7.0",
+ "notes": "記號會記錄跟哪件比、修正條件太多",
  "files": {
-  "core.js": "4b57ab2e4bd1e8ae029fc83c538faef2eafb5cfc2857c72879dc4123f352c8b1",
-  "engine.js": "675de9a2a9a8a37e2876820d8ad997d7a8ab1c6bdc9e9ff204d15165c30083a8",
-  "main.js": "6813402c303e9ab40eb50a00fb189a70fc1aa3ba7b097b5b57e42ff52dbf5210",
+  "core.js": "354570f1f40460163fd9df8c5ece82adbe503ae4b3ba16a0b860efa6ab85a6e9",
+  "engine.js": "05c65230f0bf8e15938e52c777a4007ac8d9f27813bc5f8592a0946706672bce",
+  "main.js": "0a1184860e4b260da53634f353484e74963f7e1cb413155288dfdeffc5acf9a4",
   "preload.js": "66a48e474d9ee613bb5113a5a275db7c1f8b550a8e0d6adfbdf2571d45ccc132",
-  "ui.js": "a10e2218bfe12e005f92f9fa29ac7eb860adfb1b26169bf66e84fd71a09325bb",
-  "index.html": "51d98e140b333138e9d8bf27a86b929701355ce7ad645daad6d1f104b5d6158e",
+  "ui.js": "1bdd83b8258e4c981b745c188025ea7750e8cd2751c7f313cd1da6dda0646cc5",
+  "index.html": "8cb491f928abe36e5211c7d232d727693f8aef220c59bfb2603ef574ebf456ca",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "b408086e4804e7fc2183a0abcb7613f88341964704f690c7deb3292fe6ccba78"
+  "package.json": "edec7ac3276e0c9f381d922fd2f6a266c6d2d1df8f2d365106986c480a6a0241"
  }
 }

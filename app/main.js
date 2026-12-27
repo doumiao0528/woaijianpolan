@@ -29,6 +29,7 @@ async function http(url, opts = {}, retry = 1) {
   if (url.includes('poe2db')) { if (r.status === 404) return ''; if (!r.ok) throw new Error('rates'); return r.text(); }
   const body = await r.text(); let j = null; try { j = JSON.parse(body); } catch {}
   if (r.status === 403 || r.status === 503 || !j) { const e = new Error('市集要先確認你不是機器人。按下面的「開啟市集網頁」，自己完成驗證後再查一次。'); e.verify = true; throw e; }
+  if (j.error && j.error.code === 2) throw Object.assign(new Error('這件的條件太多，市集不收。請取消勾選幾條不重要的詞綴，會自動再查。'), { complex: true });
   if (j.error) throw new Error(`市集回覆：${j.error.message || r.status}`);
   return j;
 }

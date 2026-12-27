@@ -156,7 +156,8 @@ function plan(it) {
     if (it.plain && it.ilvl) q.query.filters.type_filters.filters.ilvl = { min: it.ilvl >= 82 ? 82 : it.ilvl >= 75 ? 75 : null };
     if (need > 0) {
       const fs = [];
-      for (const m of mods) for (const t of (m.type === 'explicit' ? EXP : [m.type])) for (const h of m.hit[t] || []) {
+      // 市集的 explicit 條件已包含破裂、褻瀆、已工藝（實測），重複列會超過複雜度上限，還會一條算兩次
+      for (const m of mods) for (const t of (m.type === 'explicit' ? (m.hit.explicit ? ['explicit'] : EXP) : [m.type])) for (const h of m.hit[t] || []) {
         const f = { id: t + '.' + h }; if (m.value !== null) f.value = range(m.value, lo, hi); fs.push(f);
       }
       q.query.stats.push({ type: 'count', value: { min: need }, filters: fs });

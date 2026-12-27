@@ -27,7 +27,11 @@ async function run(it, ctx) {
   const alive = () => { if (ctx.dead && ctx.dead()) throw Object.assign(new Error('stale'), { stale: true }); };
   for (const st of Core.plan(it)) {
     note(`搜尋中：${st.label}`); const body = JSON.stringify(st.q), old = cache.get(body); let r = old && Date.now() - old.at < 18e4 ? old.r : null;
-    if (!r) { await sGate(s => { alive(); note(`市集限制查詢次數，等 ${s} 秒…`); }); alive(); r = await transport(`${HOST}/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: 'POST', body }); cache.set(body, { at: Date.now(), r }); alive(); }
+    if (!r) { await sGate(s => { alive(); note(`市集限制查詢次數，等 ${s} 秒…`); }); alive(); const url = `${HOST}/api/trade2/search/poe2/${encodeURIComponent(league)}`;
+      try { r = await transport(url, { method: 'POST', body }); }
+      catch (e) { if (!e.complex) throw e; // 還是太複雜：拿掉數值上限和護甲條件再試一次
+        const q = JSON.parse(body); delete q.query.filters.equipment_filters; for (const g of q.query.stats) for (const f of g.filters) if (f.value) delete f.value.max;
+        await sGate(() => alive()); alive(); r = await transport(url, { method: 'POST', body: JSON.stringify(q) }); } cache.set(body, { at: Date.now(), r }); alive(); }
     steps.push(`${st.label}：${r.total} 件`); if (r.result.length) lastId = r.id;
     const want = r.result.slice(0, 20); want.forEach(x => mine.add(x)); const ids = want.filter(x => !pool.has(x));
     for (let i = 0; i < ids.length; i += 10) {
