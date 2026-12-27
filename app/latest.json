@@ -1,0 +1,15 @@
+{
+ "version": "1.6.0",
+ "notes": "做記號、線上更新",
+ "files": {
+  "core.js": "4b57ab2e4bd1e8ae029fc83c538faef2eafb5cfc2857c72879dc4123f352c8b1",
+  "engine.js": "9094e9482011e12d11b92f6ef6241aa8b2af25538642a0367bc733b8324d64cb",
+  "main.js": "8dc3e36d2a14b1a061552d0f7e36c53679c40a147c96ae983f831929898edce9",
+  "preload.js": "ef955dde614f070c1a6e0ee2ab6c88bfe3671fec295945df53cdc3a599f84c1c",
+  "ui.js": "bb7e2843a9a195bc63217f58d641c5b2fab951da481037646d1a015fea5e1792",
+  "index.html": "b7cb8fff013a370cbff7947c56b528a1f0d14893a13f61e0f318f69bb305a96c",
+  "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
+  "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
+  "package.json": "a0bd14293b1c60ce14676e1153d4f8246c0d712101e3894c66fd685c2b007b03"
+ }
+}
