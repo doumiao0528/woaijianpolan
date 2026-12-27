@@ -9,7 +9,7 @@ const sGate = limiter([[4, 10], [13, 60], [27, 300]]), fGate = limiter([[8, 4], 
 const xGate = limiter([[4, 15], [9, 90], [27, 300]]);
 async function listings(id, ctx) {
   const out = [];
-  await xGate(s => ctx.note && ctx.note(`市集限制查詢次數，等 ${s} 秒…`));
+  await xGate(s => ctx.wait && ctx.wait(s));
   const j = await ctx.transport(`${HOST}/api/trade2/exchange/poe2/${encodeURIComponent(ctx.league)}`, { method: 'POST', body: JSON.stringify({ query: { status: { option: 'any' }, have: id === 'divine' ? ['exalted', 'chaos'] : ['divine', 'exalted', 'chaos'].filter(x => x !== id), want: [id] }, sort: { have: 'asc' }, engine: 'new' }) });
   for (const x of Object.values(j.result || {})) for (const o of x.listing.offers || []) { const u = o.exchange.amount / o.item.amount, r = ctx.rates[o.exchange.currency]; out.push({ unit: +u.toPrecision(4), cur: ctx.names[o.exchange.currency] || o.exchange.currency, stock: o.item.stock, at: x.listing.indexed, div: r ? u * r : null }); }
   return out.sort((a, b) => (a.div ?? 1e9) - (b.div ?? 1e9)).slice(0, 10);

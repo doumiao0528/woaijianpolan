@@ -144,10 +144,16 @@ function pick() {
   $('gr').innerHTML = l.map(i => `<button data-id="${esc(i.id)}">${i.img ? `<img loading="lazy" alt="" src="https://webtw.poecdn.com${esc(i.img)}">` : ''}<span>${esc(i.name)}</span></button>`).join('') || '<div class="sub">找不到這個名字。</div>'; $('gr').querySelectorAll('button').forEach(b => b.onclick = () => cur2(b.dataset.id)); $('gr').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.id === sel));
 }
 $('cs').oninput = pick; let curSeq = 0;
-async function cur2(id, again) { const my = ++curSeq, e = $('cu'); if (!again) { e.hidden = false; $('ep').hidden = true; $('c4').scrollTop = 0; mark(id); e.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1">${esc(nm(id))}</h2></div><div class="sk" style="height:150px"></div><div class="sk"></div>`; rise(e); }
-  const r = await api.currency(id, !!again); if (my !== curSeq) return; if (r.error) { e.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; } cu = r; if (!again) { quote = 0; qty = 1; } quote = Math.min(quote, Math.max(0, r.pairs.length - 1)); rates = r.rates; draw(); if (!again) [...e.children].slice(1).forEach((x, i) => rise(x, i * 45)); }
+async function cur2(id, again) { const my = ++curSeq, e = $('cu'); clearTimeout(offT); api.offstop(); if (!again) { e.hidden = false; $('ep').hidden = true; $('c4').scrollTop = 0; mark(id); e.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1">${esc(nm(id))}</h2></div><div class="sk" style="height:150px"></div><div class="sk"></div>`; rise(e); }
+  const r = await api.currency(id, !!again); if (my !== curSeq) return; if (r.error) { e.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; } cu = r; const keep = again ? off2 : null; off2 = r.offers || null; if (!off2) offers(id); if (!off2 && keep && keep.list.length) off2 = keep; if (!again) { quote = 0; qty = 1; } quote = Math.min(quote, Math.max(0, r.pairs.length - 1)); rates = r.rates; draw(); if (!again) [...e.children].slice(1).forEach((x, i) => rise(x, i * 45)); }
 let sel = null; const mark = id => { sel = id; $('gr').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.id === id)); };
 const pp = (v, q) => v >= .95 || !v ? `${d3(v)} ${q}` : `1 ${q}換 ${d3(1 / v)} 個`;
+// 開價：另外載入，等待時顯示倒數
+let off2 = null, offS = 0, offT = 0;
+const offHTML = () => `<h3>市集上別人的開價</h3>${!off2 ? `<div class="sub" id="ow">${owT()}</div><div class="sk" style="height:44px"></div>` : off2.list.length ? `<table><tr><th>1 個開價</th><th>庫存</th><th>上架</th></tr>${off2.list.map(x => `<tr><td>${esc(pp(x.unit, x.cur))}</td><td>${x.stock}</td><td>${ago(x.at)}</td></tr>`).join('')}</table>` : `<div class="sub">${esc(off2.err || '市集目前沒有人掛這種通貨。')}</div>`}`;
+const owT = () => offS > 1 ? `市集限制查詢次數，排隊中，約 ${offS} 秒後自動顯示` : '讀取中…';
+function offers(id) { clearTimeout(offT); offS = 0; const my = curSeq; offT = setTimeout(async () => { const r = await api.offers(id); if (my !== curSeq || r.stale) return; off2 = r; const o = $('ob'); if (o) { o.innerHTML = offHTML(); rise(o, 0, 6); } }, 450); }
+api.on('offwait', d => { if (cu && d.id === cu.id && !off2) { offS = d.s; if ($('ow')) $('ow').textContent = owT(); } });
 function draw() {
   const r = cu, p = r.pairs[quote], e = $('cu'); let s = `<div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1">${esc(r.name)}</h2></div>`;
   if (p) {
@@ -159,8 +165,8 @@ function draw() {
 <svg class="sp" viewBox="0 0 ${W} 54" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pt}" fill="none" stroke="#8fe09b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
 <div class="qty"><label for="qn">我有</label><input id="qn" type="number" min="1" value="${qty}"><span id="qo"></span></div></section>
 <div class="ds"><section class="box"><h3>每小時成交（遊戲內通貨交易所）</h3><table><tr><th>時間</th><th>1 個成交價</th><th>成交數量</th></tr>${[...h].reverse().slice(0, 8).map(x => `<tr><td>${hr(x.t)}</td><td>${esc(pp(x.p, p.quote))}</td><td>${d3(x.n)}</td></tr>`).join('')}</table></section>`;
-  } else s += `<div class="sub" style="margin:8px 0">查不到這種通貨在遊戲內交易所的成交紀錄，只能看下面的玩家掛單。</div><div class="ds">`;
-  s += `<section class="box"><h3>市集上別人的開價</h3>${r.list.length ? `<table><tr><th>1 個開價</th><th>庫存</th><th>上架</th></tr>${r.list.map(x => `<tr><td>${esc(pp(x.unit, x.cur))}</td><td>${x.stock}</td><td>${ago(x.at)}</td></tr>`).join('')}</table>` : `<div class="sub">${esc(r.le || '市集目前沒有人掛這種通貨。')}</div>`}</section><p class="sub" style="margin-top:8px">遊戲內交易所「競爭交易」的即時排隊價沒有對外公開，這裡看不到。下單前請以遊戲畫面為準。</p></div>`;
+  } else s += `<div class="sub" style="margin:8px 0">${r.down ? '行情網站沒有回應，按左邊的「更新」再試一次。' : '行情網站沒有這種通貨的成交紀錄，只能看下面的玩家掛單。'}</div><div class="ds">`;
+  s += `<section class="box" id="ob">${offHTML()}</section><p class="sub" style="margin-top:8px">遊戲內交易所「競爭交易」的即時排隊價沒有對外公開，這裡看不到。下單前請以遊戲畫面為準。</p></div>`;
   const y = e.querySelector('.ds')?.scrollTop || 0; e.innerHTML = s; e.querySelector('.ds').scrollTop = y; e.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quote = +b.dataset.q; draw(); const x = $('cu').querySelector('.est'); if (x) rise(x, 0, 6); });
   if (p) { const t = () => { qty = Math.max(1, +$('qn').value || 1); $('qo').textContent = `個，大約值 ${d3(qty * p.now)} ${p.quote}`; }; $('qn').oninput = t; t(); }
 }

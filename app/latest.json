@@ -1,15 +1,15 @@
 {
- "version": "1.6.1",
- "notes": "通貨行情價格固定不滑動",
+ "version": "1.6.2",
+ "notes": "通貨行情讀取變快",
  "files": {
   "core.js": "4b57ab2e4bd1e8ae029fc83c538faef2eafb5cfc2857c72879dc4123f352c8b1",
-  "engine.js": "9094e9482011e12d11b92f6ef6241aa8b2af25538642a0367bc733b8324d64cb",
-  "main.js": "8dc3e36d2a14b1a061552d0f7e36c53679c40a147c96ae983f831929898edce9",
-  "preload.js": "ef955dde614f070c1a6e0ee2ab6c88bfe3671fec295945df53cdc3a599f84c1c",
-  "ui.js": "889156156ff9a0119a342f91e2447fd5be4717d8cebcc13396ddeea7017b26aa",
+  "engine.js": "675de9a2a9a8a37e2876820d8ad997d7a8ab1c6bdc9e9ff204d15165c30083a8",
+  "main.js": "6813402c303e9ab40eb50a00fb189a70fc1aa3ba7b097b5b57e42ff52dbf5210",
+  "preload.js": "66a48e474d9ee613bb5113a5a275db7c1f8b550a8e0d6adfbdf2571d45ccc132",
+  "ui.js": "a10e2218bfe12e005f92f9fa29ac7eb860adfb1b26169bf66e84fd71a09325bb",
   "index.html": "51d98e140b333138e9d8bf27a86b929701355ce7ad645daad6d1f104b5d6158e",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "56ae10288005fb99d27a6e209741cdf052b821d6cc68ce27fc7a5ae011f8d2b0"
+  "package.json": "b408086e4804e7fc2183a0abcb7613f88341964704f690c7deb3292fe6ccba78"
  }
 }

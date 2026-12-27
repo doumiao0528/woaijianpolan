@@ -18,15 +18,15 @@ const say = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
 
 async function http(url, opts = {}, retry = 1) {
   if (MOCK) return MOCK(url, opts);
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), url.includes('poe2db') ? 8000 : 20000);
   let r; try { r = await net.fetch(url, { ...opts, signal: ctl.signal, headers: { 'Content-Type': 'application/json', Accept: '*/*' } }); }
   catch (e) { throw new Error('連不上市集。請確認網路，等一下再試。'); } finally { clearTimeout(t); }
   if (r.status === 429) {
-    const w = +(r.headers.get('retry-after') || 10);
+    const w = +(r.headers.get('retry-after') || 10); if (opts.raw429) throw Object.assign(new Error('429'), { after: Math.min(w, 600) });
     if (retry && w <= 60) { say('note', `市集要求暫停 ${w} 秒，會自動繼續…`); await new Promise(x => setTimeout(x, w * 1000 + 300)); return http(url, opts, 0); }
     throw new Error(`查太快了，市集要求休息約 ${Math.ceil(w / 60)} 分鐘再查。`);
   }
-  if (url.includes('poe2db')) { if (!r.ok) throw new Error('rates'); return r.text(); }
+  if (url.includes('poe2db')) { if (r.status === 404) return ''; if (!r.ok) throw new Error('rates'); return r.text(); }
   const body = await r.text(); let j = null; try { j = JSON.parse(body); } catch {}
   if (r.status === 403 || r.status === 503 || !j) { const e = new Error('市集要先確認你不是機器人。按下面的「開啟市集網頁」，自己完成驗證後再查一次。'); e.verify = true; throw e; }
   if (j.error) throw new Error(`市集回覆：${j.error.message || r.status}`);
@@ -51,8 +51,8 @@ async function init(force) {
 }
 async function market(id, force) { // 10 分鐘內不重抓；來源每小時更新一次
   const c = mk.get(id); if (c && Date.now() - c.at < (force ? 5e3 : 6e5)) return c.pairs;
-  let pairs = []; try { pairs = Core.parseMarket(await http(`https://poe2db.tw/tw/Economy_${encodeURIComponent(id)}`)); } catch { if (c) return c.pairs; }
-  if (!pairs.length && c) return c.pairs;
+  let pairs = []; try { pairs = Core.parseMarket(await http(`https://poe2db.tw/tw/Economy_${encodeURIComponent(id)}`)); } catch { return c ? c.pairs : []; } // 沒連上就不記成「查不到」
+  if (!pairs.length && c && c.pairs.length) return c.pairs;
   mk.set(id, { at: Date.now(), pairs }); return pairs;
 }
 async function refresh(force) {
@@ -68,7 +68,7 @@ const pub = () => ({ leagues: S.leagues, league: S.league, live: S.live, ex: Mat
 function fail(e) { return { error: e.message || String(e), verify: !!e.verify }; }
 
 ipcMain.handle('init', async (_, f) => { try { await init(f); return pub(); } catch (e) { return fail(e); } });
-ipcMain.handle('league', (_, l) => { if (S && S.leagues.includes(l)) { S.league = l; save('settings.json', { ...(load('settings.json') || {}), league: l }); } });
+ipcMain.handle('league', (_, l) => { if (S && S.leagues.includes(l)) { S.league = l; ofs.clear(); save('settings.json', { ...(load('settings.json') || {}), league: l }); } });
 const viewOf = it => { const v = { name: it.name, base: it.base, rarity: it.rarity, cat: it.cat, ilvl: it.ilvl, corrupted: it.corrupted, unknown: it.unknown, work: it.work, mods: it.mods.map(m => ({ text: m.text, src: m.src, type: m.type, on: m.on })) };
   if (it.ask) v.ask = { ...it.ask, name: S.names[it.ask.cur] || it.ask.cur, div: S.rates[it.ask.cur] ? it.ask.amount * S.rates[it.ask.cur] : null }; return v; };
 const setOff = (it, off) => { if (Array.isArray(off)) it.mods.forEach((m, i) => { m.on = !off.includes(i); }); };
@@ -113,9 +113,19 @@ ipcMain.handle('update', async (_, apply) => { let v = diskVer(), err = null;
 ipcMain.handle('ratio', async (_, ids, force) => { try { await init(); const before = S.last; await refresh(force);
   if (Array.isArray(ids) && ids.length === 3 && ids.every(i => S.names[i])) { S.slots = ids; save('settings.json', { ...(load('settings.json') || {}), slots: ids }); }
   const d = []; for (const i of S.slots) d.push(await toDiv(i, force)); return { slots: S.slots, values: d.map(x => x && d[0] ? d[0] / x : null), live: S.live, last: S.last, same: before === S.last }; } catch (e) { return fail(e); } });
-ipcMain.handle('currency', async (_, id, force) => { try { await init(); if (!S.names[id]) return { error: '找不到這種通貨。' }; await refresh(force);
-  const pairs = await market(id, force); let list = [], le = null; try { list = await Engine.listings(id, { transport: http, league: S.league, rates: S.rates, names: S.names }); } catch (e) { le = e.message; }
-  return { id, name: S.names[id], pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), list, le, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
+// 成交價先回傳；別人的開價另外排隊抓，不拖住畫面
+ipcMain.handle('currency', async (_, id, force) => { try { await init(); if (!S.names[id]) return { error: '找不到這種通貨。' }; const [, pairs] = await Promise.all([refresh(force), market(id, force)]), c = ofs.get(id);
+  return { id, name: S.names[id], down: !mk.has(id), pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), offers: c && Date.now() - c.at < 3e5 && !(force && Date.now() - c.at > 2e4) ? c : null, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
+const ofs = new Map(); let ofJob = 0, ofBlock = 0;
+ipcMain.handle('offers', async (_, id) => { const my = ++ofJob, dead = () => { if (my !== ofJob) throw Object.assign(new Error('stale'), { stale: true }); }, wait = s => { dead(); say('offwait', { id, s }); };
+  try { await init(); if (!S.names[id]) return { list: [], at: Date.now() };
+    for (let n = 0; n < 3; n++) {
+      while (Date.now() < ofBlock) { wait(Math.ceil((ofBlock - Date.now()) / 1000)); await new Promise(r => setTimeout(r, 1000)); } dead();
+      try { const list = await Engine.listings(id, { transport: (u, o) => { dead(); return http(u, { ...o, raw429: true }); }, league: S.league, rates: S.rates, names: S.names, wait }); const c = { list, at: Date.now() }; ofs.set(id, c); return my === ofJob ? c : { stale: true }; }
+      catch (e) { if (!e.after) throw e; ofBlock = Date.now() + e.after * 1000 + 500; }
+    } return { list: [], err: '市集現在查太多次，晚點再按更新。' };
+  } catch (e) { return e.stale ? { stale: true } : { list: [], err: e.message }; } });
+ipcMain.handle('offstop', () => { ofJob++; });
 ipcMain.handle('drag', (_, on) => { // 小圖示拖曳：跟著滑鼠移動，放開時回報有沒有真的移動
   if (on) { const c = screen.getCursorScreenPoint(), b = win.getBounds(); let moved = false; clearInterval(dragT);
     dragT = setInterval(() => { const n = screen.getCursorScreenPoint(), dx = n.x - c.x, dy = n.y - c.y; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; if (moved) win.setBounds({ x: b.x + dx, y: b.y + dy, ...ICON }); dragT.moved = moved; }, 10); return; }
