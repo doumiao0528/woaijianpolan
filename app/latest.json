@@ -1,15 +1,15 @@
 {
- "version": "1.7.0",
- "notes": "記號會記錄跟哪件比、修正條件太多",
+ "version": "1.7.1",
+ "notes": "修正通貨比值停住不更新",
  "files": {
   "core.js": "354570f1f40460163fd9df8c5ece82adbe503ae4b3ba16a0b860efa6ab85a6e9",
   "engine.js": "05c65230f0bf8e15938e52c777a4007ac8d9f27813bc5f8592a0946706672bce",
-  "main.js": "0a1184860e4b260da53634f353484e74963f7e1cb413155288dfdeffc5acf9a4",
+  "main.js": "20e165b9604fc37cbac8f025124f0b3ddc300a9e13b331a576fa5a28d6542e66",
   "preload.js": "66a48e474d9ee613bb5113a5a275db7c1f8b550a8e0d6adfbdf2571d45ccc132",
-  "ui.js": "1bdd83b8258e4c981b745c188025ea7750e8cd2751c7f313cd1da6dda0646cc5",
+  "ui.js": "0aa459b0b7021ad8e50642a32ca0759c702204a6782dcba91994bd0d9f4a2f1f",
   "index.html": "8cb491f928abe36e5211c7d232d727693f8aef220c59bfb2603ef574ebf456ca",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "edec7ac3276e0c9f381d922fd2f6a266c6d2d1df8f2d365106986c480a6a0241"
+  "package.json": "c6b8db65957119b01cf2cffb80e16ca2e60a5ff33fba42635007535de7f7c323"
  }
 }

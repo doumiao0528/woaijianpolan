@@ -138,7 +138,7 @@ async function ratio(ids, force) {
   $('sl').querySelectorAll('select').forEach(x => x.onchange = async () => { const n = [...r.slots], i = +x.dataset.i, k = n.indexOf(x.value); if (k >= 0) n[k] = n[i]; n[i] = x.value; await ratio(n); $('sl').querySelectorAll('b').forEach((b, j) => anim(b, [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: j * 40, fill: 'backwards' })); });
   $('ri').textContent = r.live ? `最近 3 小時成交均價，資料到 ${hr(r.last + 36e5)}` : '抓不到最新匯率，先用 12/27 的備用值，可能不準'; bar3(prev); if (unitV) setUnit(unit, true); return r;
 }
-$('rb').onclick = async () => { const r = await ratio(null, true); if (r.error) return toast('更新失敗，等一下再試'); if (cu && !$('cu').hidden) await cur2(cu.id, true); toast(!r.live ? '連不上行情網站，先用備用值' : r.same ? '已經是最新，來源每小時更新一次' : `已更新到 ${hr(r.last + 36e5)}`); };
+$('rb').onclick = async () => { const r = await ratio(null, true); if (r.error) return toast('更新失敗，等一下再試'); if (cu && !$('cu').hidden) await cur2(cu.id, true); toast(r.down ? '連不上行情網站，先顯示上次抓到的資料' : !r.live ? '連不上行情網站，先用備用值' : r.same ? '已經是最新，來源每小時更新一次' : `已更新到 ${hr(r.last + 36e5)}`); };
 function pick() {
   const s = $('cs').value.trim(); $('ct').hidden = !!s; if ($('ct').children.length !== cats.length) { $('ct').innerHTML = cats.map((c, i) => `<button data-i="${i}">${esc(c.label)}</button>`).join(''); $('ct').querySelectorAll('button').forEach(b => b.onclick = () => { cat = +b.dataset.i; pick(); rise($('gr'), 0, 8); }); } [...$('ct').children].forEach((b, i) => b.setAttribute('aria-pressed', i === cat));
   const l = s ? cats.flatMap(c => c.items).filter(i => i.name.includes(s)) : (cats[cat] || { items: [] }).items;

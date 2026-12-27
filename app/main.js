@@ -33,8 +33,14 @@ async function http(url, opts = {}, retry = 1) {
   if (j.error) throw new Error(`市集回覆：${j.error.message || r.status}`);
   return j;
 }
-async function init(force) {
-  if (S && !force && Date.now() - S.at < 6 * 36e5) return S;
+// 資料每 6 小時重整一次；重整失敗就沿用手上的，不讓整個程式停擺
+let initing = null, down = false;
+function init(force) {
+  if (S && !force && Date.now() - S.at < 6 * 36e5) return Promise.resolve(S);
+  if (!initing) initing = build(force).catch(e => { if (!S) throw e; S.at = Date.now() - 5.5 * 36e5; return S; }).finally(() => { initing = null; });
+  return initing;
+}
+async function build(force) {
   let c = force ? null : load('data.json');
   if (!c || c.v !== 2 || Date.now() - c.at > 24 * 36e5) {
     say('note', '第一次啟動，下載詞綴資料…');
@@ -46,13 +52,13 @@ async function init(force) {
     save('data.json', c);
   }
   const st = load('settings.json') || {};
-  S = { ...c, idx: Core.buildIndex(c.stats), league: c.leagues.includes(st.league) ? st.league : c.leagues[0], rates: { ...FALLBACK }, live: false };
+  S = { ...c, at: Date.now(), idx: Core.buildIndex(c.stats), league: c.leagues.includes(st.league) ? st.league : c.leagues[0], rates: S ? S.rates : { ...FALLBACK }, live: S ? S.live : false, last: S ? S.last : null, slots: Array.isArray(st.slots) && st.slots.length === 3 && st.slots.every(i => c.names[i]) ? st.slots : ['divine', 'exalted', 'chaos'] };
   await refresh();
   return S;
 }
 async function market(id, force) { // 10 分鐘內不重抓；來源每小時更新一次
   const c = mk.get(id); if (c && Date.now() - c.at < (force ? 5e3 : 6e5)) return c.pairs;
-  let pairs = []; try { pairs = Core.parseMarket(await http(`https://poe2db.tw/tw/Economy_${encodeURIComponent(id)}`)); } catch { return c ? c.pairs : []; } // 沒連上就不記成「查不到」
+  let pairs = []; try { pairs = Core.parseMarket(await http(`https://poe2db.tw/tw/Economy_${encodeURIComponent(id)}`)); down = false; } catch { down = true; return c ? c.pairs : []; } // 沒連上就不記成「查不到」
   if (!pairs.length && c && c.pairs.length) return c.pairs;
   mk.set(id, { at: Date.now(), pairs }); return pairs;
 }
@@ -65,7 +71,7 @@ async function toDiv(id, force) {
   const p = await market(id, force), f = [...p].sort((a, b) => (b.quote === '神聖石') - (a.quote === '神聖石') || b.vol - a.vol)[0]; if (!f) return S.rates[id] || null;
   const v = f.now * ({ 神聖石: 1, 崇高石: S.rates.exalted, 混沌石: S.rates.chaos }[f.quote] || NaN); if (v > 0) S.rates[id] = v; return v || null;
 }
-const pub = () => ({ leagues: S.leagues, league: S.league, live: S.live, ex: Math.round(1 / S.rates.exalted), chaos: +(1 / S.rates.chaos).toFixed(1), rates: { chaos: S.rates.chaos, exalted: S.rates.exalted }, slots: S.slots || (S.slots = (load('settings.json') || {}).slots || ['divine', 'exalted', 'chaos']), last: S.last, cats: S.cats, opt: opt(), ver: VER });
+const pub = () => ({ leagues: S.leagues, league: S.league, live: S.live, ex: Math.round(1 / S.rates.exalted), chaos: +(1 / S.rates.chaos).toFixed(1), rates: { chaos: S.rates.chaos, exalted: S.rates.exalted }, slots: S.slots, last: S.last, cats: S.cats, opt: opt(), ver: VER });
 function fail(e) { return { error: e.message || String(e), verify: !!e.verify }; }
 
 ipcMain.handle('init', async (_, f) => { try { await init(f); return pub(); } catch (e) { return fail(e); } });
@@ -111,9 +117,9 @@ const diskVer = () => { try { return JSON.parse(fs.readFileSync(path.join(__dirn
 ipcMain.handle('update', async (_, apply) => { let v = diskVer(), err = null;
   if (v === VER) { try { if (!apply || !online) await checkOnline(); if (apply && online) { await install(online); v = diskVer(); } } catch (e) { err = e.message === 'write' ? '寫不進程式資料夾，請把整個資料夾移到桌面再試' : apply ? '更新沒下載完整，程式維持原樣，等一下再試' : '現在連不上更新來源'; } }
   if (apply && !err && v !== VER) restart(); return { cur: VER, next: v !== VER ? v : online ? online.version : null, notes: online && String(online.notes || '').slice(0, 60), err }; });
-ipcMain.handle('ratio', async (_, ids, force) => { try { await init(); const before = S.last; await refresh(force);
+ipcMain.handle('ratio', async (_, ids, force) => { try { const before = S && S.last; await init(); await refresh(force);
   if (Array.isArray(ids) && ids.length === 3 && ids.every(i => S.names[i])) { S.slots = ids; save('settings.json', { ...(load('settings.json') || {}), slots: ids }); }
-  const d = []; for (const i of S.slots) d.push(await toDiv(i, force)); return { slots: S.slots, values: d.map(x => x && d[0] ? d[0] / x : null), live: S.live, last: S.last, same: before === S.last }; } catch (e) { return fail(e); } });
+  const d = []; for (const i of S.slots) d.push(await toDiv(i, force)); return { slots: S.slots, values: d.map(x => x && d[0] ? d[0] / x : null), live: S.live, last: S.last, same: before === S.last, down }; } catch (e) { return fail(e); } });
 // 成交價先回傳；別人的開價另外排隊抓，不拖住畫面
 ipcMain.handle('currency', async (_, id, force) => { try { await init(); if (!S.names[id]) return { error: '找不到這種通貨。' }; const [, pairs] = await Promise.all([refresh(force), market(id, force)]), c = ofs.get(id);
   return { id, name: S.names[id], down: !mk.has(id), pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), offers: c && Date.now() - c.at < 3e5 && !(force && Date.now() - c.at > 2e4) ? c : null, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
