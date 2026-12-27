@@ -158,10 +158,10 @@ function draw() {
 <p>24 小時多數成交在：<span class="v">${esc(pp(p.low, p.quote))}</span>　到　<span class="v">${esc(pp(p.high, p.quote))}</span></p>
 <svg class="sp" viewBox="0 0 ${W} 54" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pt}" fill="none" stroke="#8fe09b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
 <div class="qty"><label for="qn">我有</label><input id="qn" type="number" min="1" value="${qty}"><span id="qo"></span></div></section>
-<section class="box"><h3>每小時成交（遊戲內通貨交易所）</h3><table><tr><th>時間</th><th>1 個成交價</th><th>成交數量</th></tr>${[...h].reverse().slice(0, 8).map(x => `<tr><td>${hr(x.t)}</td><td>${esc(pp(x.p, p.quote))}</td><td>${d3(x.n)}</td></tr>`).join('')}</table></section>`;
-  } else s += `<div class="sub" style="margin:8px 0">查不到這種通貨在遊戲內交易所的成交紀錄，只能看下面的玩家掛單。</div>`;
-  s += `<section class="box"><h3>市集上別人的開價</h3>${r.list.length ? `<table><tr><th>1 個開價</th><th>庫存</th><th>上架</th></tr>${r.list.map(x => `<tr><td>${esc(pp(x.unit, x.cur))}</td><td>${x.stock}</td><td>${ago(x.at)}</td></tr>`).join('')}</table>` : `<div class="sub">${esc(r.le || '市集目前沒有人掛這種通貨。')}</div>`}</section><p class="sub" style="margin-top:8px">遊戲內交易所「競爭交易」的即時排隊價沒有對外公開，這裡看不到。下單前請以遊戲畫面為準。</p>`;
-  e.innerHTML = s; e.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quote = +b.dataset.q; draw(); const x = $('cu').querySelector('.est'); if (x) rise(x, 0, 6); });
+<div class="ds"><section class="box"><h3>每小時成交（遊戲內通貨交易所）</h3><table><tr><th>時間</th><th>1 個成交價</th><th>成交數量</th></tr>${[...h].reverse().slice(0, 8).map(x => `<tr><td>${hr(x.t)}</td><td>${esc(pp(x.p, p.quote))}</td><td>${d3(x.n)}</td></tr>`).join('')}</table></section>`;
+  } else s += `<div class="sub" style="margin:8px 0">查不到這種通貨在遊戲內交易所的成交紀錄，只能看下面的玩家掛單。</div><div class="ds">`;
+  s += `<section class="box"><h3>市集上別人的開價</h3>${r.list.length ? `<table><tr><th>1 個開價</th><th>庫存</th><th>上架</th></tr>${r.list.map(x => `<tr><td>${esc(pp(x.unit, x.cur))}</td><td>${x.stock}</td><td>${ago(x.at)}</td></tr>`).join('')}</table>` : `<div class="sub">${esc(r.le || '市集目前沒有人掛這種通貨。')}</div>`}</section><p class="sub" style="margin-top:8px">遊戲內交易所「競爭交易」的即時排隊價沒有對外公開，這裡看不到。下單前請以遊戲畫面為準。</p></div>`;
+  const y = e.querySelector('.ds')?.scrollTop || 0; e.innerHTML = s; e.querySelector('.ds').scrollTop = y; e.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quote = +b.dataset.q; draw(); const x = $('cu').querySelector('.est'); if (x) rise(x, 0, 6); });
   if (p) { const t = () => { qty = Math.max(1, +$('qn').value || 1); $('qo').textContent = `個，大約值 ${d3(qty * p.now)} ${p.quote}`; }; $('qn').oninput = t; t(); }
 }
 
