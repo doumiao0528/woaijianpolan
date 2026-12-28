@@ -22,6 +22,9 @@ const EXP = ['explicit', 'fractured', 'desecrated', 'crafted'];
 const NUM = /[+-]?\d+(?:\.\d+)?/g;
 const PROP = /^(品質|護甲值?|閃避值?|能量護盾|符文保護|保護|精魂|物理傷害|元素傷害|火焰傷害|冰冷傷害|閃電傷害|混沌傷害|暴擊率|每秒攻擊次數|武器範圍|格擋率|格擋機率|裝填時間|護符欄位|物品等級|需求|等級|力量|敏捷|智慧|插槽|備註|堆疊數量|範圍|僅限)\s*[:：]/;
 
+// 按 Ctrl＋C 有時會帶浮動範圍：+27(-40-+40)，前後都可能有正負號
+const ROLL = /(\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)(?:\s*[-—–~]\s*([+-]?\d+(?:\.\d+)?))?\)/g;
+const spanOf = s => { let w = 0; for (const m of s.matchAll(ROLL)) if (m[3] !== undefined) w = Math.max(w, Math.abs(+m[3] - +m[2])); return w; };
 const LOWER = /需求|消耗|充能使用/;
 const JUNK = /荊棘|照亮範圍|能力值需求|暈眩門檻/;
 const clean = s => String(s).replace(/\[([^\]|]*\|)?([^\]]*)\]/g, '$2');
@@ -106,12 +109,12 @@ function parse(raw, idx, bases) {
         else it.props[kk] = num(v);
         continue;
       }
-      let type = head, src = '';
-      l = l.replace(/\s*[—-]\s*無法變動的值$/, '').replace(/(\d+(?:\.\d+)?)\(-?[\d.]+(?:\s*[-—–]\s*-?[\d.]+)?\)/g, '$1');
+      let type = head, src = ''; const span = spanOf(l);
+      l = l.replace(/\s*[—-]\s*無法變動的值$/, '').replace(ROLL, '$1');
       if ((m = l.match(/\s*[（(]([a-zA-Z]+|[^\s()（）]{2,4})[)）]$/)) && TAG[m[1].toLowerCase()]) { type = TAG[m[1].toLowerCase()]; src = SRC[m[1].toLowerCase()] || ''; l = l.slice(0, m.index); }
       let r = null, used = 0;
       for (let n = Math.min(4, sec.length - i); n >= 1; n--) {
-        const joined = [l, ...sec.slice(i + 1, i + n).map(x => x.replace(/(\d+(?:\.\d+)?)\(-?[\d.]+(?:\s*[-—–]\s*-?[\d.]+)?\)/g, '$1').replace(/\s*[（(](implicit|rune|enchant|crafted|desecrated|fractured)[)）]$/, ''))].join('');
+        const joined = [l, ...sec.slice(i + 1, i + n).map(x => x.replace(ROLL, '$1').replace(/\s*[（(](implicit|rune|enchant|crafted|desecrated|fractured)[)）]$/, ''))].join('');
         if (n > 1 && sec.slice(i + 1, i + n).some(x => x.startsWith('{'))) continue;
         if ((r = lookup(idx, joined))) { used = n - 1; l = clean([l, ...sec.slice(i + 1, i + n)].join('／')); break; }
       }
@@ -121,7 +124,7 @@ function parse(raw, idx, bases) {
       if (type === 'explicit' && !EXP.some(t => r.hit[t])) type = Object.keys(r.hit)[0];
       const id = type + key(l); if (seen.has(id)) continue; seen.add(id);
       const hs = [...new Set((type === 'explicit' ? EXP : [type]).flatMap(t => r.hit[t] || []))];
-      it.mods.push({ type, src, text: l, value: r.value, hashes: hs, hit: r.hit, on: type === 'explicit' && !JUNK.test(l), tier: it._tier, side: it._side });
+      it.mods.push({ type, src, span, text: l, value: r.value, hashes: hs, hit: r.hit, on: type === 'explicit' && !JUNK.test(l), tier: it._tier, side: it._side });
     }
     it._tier = null; it._side = '';
   }
@@ -136,6 +139,8 @@ function parse(raw, idx, bases) {
 const range = (v, lo, hi) => v >= 0 ? { min: +(v * lo).toFixed(2), max: +(v * hi).toFixed(2) } : { min: +(v * hi).toFixed(2), max: +(v * lo).toFixed(2) };
 
 /* 由嚴到寬的搜尋步驟 */
+// 比較用的尺度：傳奇有浮動範圍時用範圍的一半，避免 +2 對 +5、或正負抗性被當成天差地別
+const den = (it, m) => Math.max(Math.abs(m.value || 0), it.rarity === 'unique' ? (m.span || 0) / 2 : 0, 1);
 function plan(it) {
   const mods = it.mods.filter(m => m.on);
   const n = mods.length, out = [];
@@ -158,14 +163,14 @@ function plan(it) {
       const fs = [];
       // 市集的 explicit 條件已包含破裂、褻瀆、已工藝（實測），重複列會超過複雜度上限，還會一條算兩次
       for (const m of mods) for (const t of (m.type === 'explicit' ? (m.hit.explicit ? ['explicit'] : EXP) : [m.type])) for (const h of m.hit[t] || []) {
-        const f = { id: t + '.' + h }; if (m.value !== null) f.value = range(m.value, lo, hi); fs.push(f);
+        const f = { id: t + '.' + h }; if (m.value !== null) { if (it.rarity === 'unique' && m.span || m.value < 0) { const d = den(it, m); f.value = { min: Math.floor(m.value - (1 - lo) * d), max: Math.ceil(m.value + (hi - 1) * d) }; } else f.value = range(m.value, lo, hi); } fs.push(f);
       }
       q.query.stats.push({ type: 'count', value: { min: need }, filters: fs });
     }
     if (useEq && Object.keys(eq).length) { q.query.filters.equipment_filters = { filters: {} }; for (const k in eq) q.query.filters.equipment_filters.filters[k] = { min: Math.floor(eq[k] * lo) }; }
     out.push({ q, need, label });
   };
-  if (it.rarity === 'unique') { if (n) build(n, .85, 1.3, false, '數值接近'); build(0, 0, 0, false, '同名傳奇'); return out; }
+  if (it.rarity === 'unique') { if (n) build(n, .8, 1.3, false, '數值接近'); if (n > 3) build(Math.ceil(n * .6), .75, 1.4, false, '大部分接近'); build(0, 0, 0, false, '同名傳奇'); return out; }
   if (!n) { build(0, .85, 0, true, it.plain ? '同基底' : '同部位'); return out; }
   build(n, .85, 1.3, true, `${n} 條全中`);
   if (n > 1) build(n - 1, .8, 1.4, true, `中 ${n - 1} 條`);
@@ -223,9 +228,9 @@ function similarity(it, item, idx) {
     if (m.type === 'rune' || m.type === 'enchant') continue;
     let got = null; for (const h of m.hashes) got = got || R.m.get(m.type + h);
     const mine = m.value; let his = null, s = 0;
-    if (got) { const l = idx && lookup(idx, got.text); his = l && l.value !== null ? l.value : avgOf(got.text); s = mine === null || his === null ? 1 : Math.max(.4, 1 - .65 * Math.abs(his - mine) / Math.max(Math.abs(mine), 1)); }
+    if (got) { const l = idx && lookup(idx, got.text); his = l && l.value !== null ? l.value : avgOf(got.text); s = mine === null || his === null ? 1 : Math.max(.4, 1 - .65 * Math.abs(his - mine) / den(it, m)); }
     if (m.on) { sum += s; on++; }
-    if (m.on && !(got && (mine === null || his === null || LOWER.test(m.text) || his >= mine * .8))) full = false;
+    if (m.on && !(got && (mine === null || his === null || LOWER.test(m.text) || his >= mine - .2 * den(it, m)))) full = false;
     rows.push({ src: got && got.src, tier: got && got.tier, mySrc: m.src, text: m.text, name: short(m.text), type: m.type, on: m.on, got: got && got.text, mine, his, diff: got && mine !== null && his !== null ? +(his - mine).toFixed(1) : null, pct: /%/.test(m.text), low: LOWER.test(m.text) });
   }
   const props = [], ex = item.extended || {}, P = {};

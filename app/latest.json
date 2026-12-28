@@ -1,8 +1,8 @@
 {
- "version": "1.7.1",
- "notes": "修正通貨比值停住不更新",
+ "version": "1.7.2",
+ "notes": "修正傳奇裝備的負抗性認不得",
  "files": {
-  "core.js": "354570f1f40460163fd9df8c5ece82adbe503ae4b3ba16a0b860efa6ab85a6e9",
+  "core.js": "b13e205a754292a2a89160d90ca7a2cfc50ca67d66deb05f75a26d90eb233dca",
   "engine.js": "05c65230f0bf8e15938e52c777a4007ac8d9f27813bc5f8592a0946706672bce",
   "main.js": "20e165b9604fc37cbac8f025124f0b3ddc300a9e13b331a576fa5a28d6542e66",
   "preload.js": "66a48e474d9ee613bb5113a5a275db7c1f8b550a8e0d6adfbdf2571d45ccc132",
@@ -10,6 +10,6 @@
   "index.html": "8cb491f928abe36e5211c7d232d727693f8aef220c59bfb2603ef574ebf456ca",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "c6b8db65957119b01cf2cffb80e16ca2e60a5ff33fba42635007535de7f7c323"
+  "package.json": "e47fecd4c9b3c2ef62c006de1a781faf5b86686f8fc5c30e89d06020651d8443"
  }
 }
