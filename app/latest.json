@@ -1,15 +1,15 @@
 {
- "version": "1.8.4",
- "notes": "新增「碑牌行情」：詞條排行、組合價、熱門碑牌、F8 查碑牌，每 10 分鐘自動更新",
+ "version": "1.8.6",
+ "notes": "碑牌排行改成照價格排、可切換照增幅排；熱度可以自己按更新",
  "files": {
   "core.js": "a1c5f3cb990369f8e84d8dd34573906021eb8011133166843f97703eaef71d65",
   "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
-  "main.js": "4f73296aefb6168c77feba875c59ed044541ad7c0317d129aa9dd26396a31ca9",
-  "preload.js": "55210f7fedb90638b7120efa309269d736b371fce697e1c885075463c6beabe4",
-  "ui.js": "62bcc3ae05903a755c358081756f9c07cca8597c0a939f9f22573f0f082c0f6f",
-  "index.html": "55a51acdbed2ef0b496344b8f9a4147d4e0b6ccbabf20bd458ca41b7ae226d9a",
+  "main.js": "59dbd923bb4eac22e422d9b9830266ac11b6d79ebfde2307efbb68cc2a537f12",
+  "preload.js": "a0af77984d60e5c6085db58509e114356d3e2ee437b374000e7d00bc501d4734",
+  "ui.js": "dab44be1d4337df126518ec4dc224b68aba477a37f0b4b2aa1b109b22aea2bfa",
+  "index.html": "832af18aa47c2c33d7275832492b2f63d99d7335eb4fbf3c5cc92257d77d290d",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "70fb730c327063066911614e2c954983c204dd0e7a002d320c7c9f0cc8e5d77d"
+  "package.json": "ae25fdb0c5549c888620e705ba26dfc5fdf9f5aa43a8eab095b4aab55b352d2f"
  }
 }

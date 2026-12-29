@@ -151,11 +151,12 @@ const tsearch = (q, dead, s) => tcall(`${HOST}/api/trade2/search/poe2/${encodeUR
 const tfetch = (ids, id, dead, s) => tcall(`${HOST}/api/trade2/fetch/${ids.join(',')}?query=${id}&realm=poe2`, null, Engine.fGate, dead, s);
 const tjob = () => { const my = ++tbJob, lg = S.league; return () => { if (my !== tbJob || lg !== S.league) throw Object.assign(new Error('stale'), { stale: true }); }; };
 ipcMain.handle('tabs', async () => { try { await init(); const L = tbOf(); const h = heatPub(); heat(); return { list: Core.TABS.map(t => tpub(t, L[t])), heat: h }; } catch (e) { return fail(e); } });
-let heating = false; const heatPub = () => { tbs.H = tbs.H || {}; const h = tbs.H[S.league] || (S.league === Core.THEAT.league ? Core.THEAT : null); return h ? { at: h.at, l: Core.theat(h.d) } : null; };
-async function heat() { // 三小時量一次，每 30 秒才查一下，不搶查價的次數
-  if (heating) return; const now = heatPub(); if (now && Date.now() - now.at < 3 * 36e5) return; heating = true; const lg = S.league, d = {}, dead = () => { if (lg !== S.league) throw new Error('stale'); };
-  try { for (const t of Core.TABS) { const v = []; for (const age of ['1day', '3days']) { await sleep(process.env.PRICE_MOCK ? 50 : 30000); v.push((await tsearch(Core.tabQuery(t, { age }), dead, () => {})).total); } d[t] = v; } tbs.H[lg] = { at: Date.now(), d }; save('tablets.json', tbs); say('tabheat', heatPub()); } catch {} finally { heating = false; }
+let heating = false, hFast = false; const heatPub = () => { tbs.H = tbs.H || {}; const h = tbs.H[S.league] || (S.league === Core.THEAT.league ? Core.THEAT : null); return h ? { at: h.at, l: Core.theat(h.d) } : null; };
+async function heat(go) { // 三小時量一次，每 30 秒才查一下，不搶查價的次數；自己按的就不等
+  if (go) hFast = true; if (heating) return; const now = heatPub(); if (!go && now && Date.now() - now.at < 3 * 36e5) return; heating = true; let n = 0, bad = null; const tell = () => say('tabheat', { p: n }); const lg = S.league, d = {}, dead = () => { if (lg !== S.league) throw new Error('stale'); };
+  try { for (const t of Core.TABS) { const v = []; for (const age of ['1day', '3days']) { for (let i = 0; i < 60 && !hFast; i++) { dead(); await sleep(process.env.PRICE_MOCK ? 20 : 500); } tell(); v.push((await tsearch(Core.tabQuery(t, { age }), dead, () => {})).total); n++; } d[t] = v; } tbs.H[lg] = { at: Date.now(), d }; save('tablets.json', tbs); } catch (e) { bad = e; } finally { heating = false; const f = hFast; hFast = false; say('tabheat', { h: heatPub(), done: true, go: f, err: bad && bad.message !== 'stale' ? (bad.verify ? '市集要你先驗證，按「開啟市集網頁」' : bad.message) : '', verify: !!(bad && bad.verify) }); }
 }
+ipcMain.handle('heatnow', async () => { try { await init(); tbOf(); heat(true); } catch (e) { return fail(e); } });
 ipcMain.handle('tabget', async (_, t, force, auto) => {
   try { await init(); const L = tbOf(); if (!Core.TABS.includes(t)) return { error: '沒有這種碑牌。' }; heatPub(); heat(); if (L[t] && !force && Date.now() - L[t].at < (auto ? LIVE : OPEN)) return tpub(t, L[t]);
     const dead = tjob(), got = [], tot = []; let step = 0; const ALL = Core.TSTEP.length + Core.TSTEP.reduce((s, x) => s + x.take / 10, 0), tell = w => say('tabnote', { t, p: Math.round(step / ALL * 100), w });

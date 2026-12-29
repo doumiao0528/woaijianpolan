@@ -173,11 +173,11 @@ function draw() {
 }
 
 /* ---- 碑牌行情 ---- */
-let TH = null, TL = [], tt = '裂痕', tv = 'af', TP = [], tNames = {}, tLeft = null, tcb = null, tErr = '', tLoad = null, tDeb = 0, tWait = 0, tAsk = 0;
+let tso = 'p', TH = null, THp = -1, thGo = false, TL = [], tt = '裂痕', tv = 'af', TP = [], tNames = {}, tLeft = null, tcb = null, tErr = '', tLoad = null, tDeb = 0, tWait = 0, tAsk = 0;
 const SIDE = ['前綴', '後綴'], tdat = (t = tt) => TL.find(x => x.t === t), taf = h => { const d = tdat(); return d && !d.none && d.af.find(a => a.h === h); }, tnm = h => { const a = taf(h); return a ? a.name : tNames[h] || '沒見過的詞條'; };
 const bare = s => String(s).replace(/\*/g, ''), hl = s => esc(s).replace(/\*([^*]+)\*/g, '<b class="kw">$1</b>'), tkey = l => [...l].sort().join(' '), few = n => n < 10 ? '<i class="fw">樣本少</i>' : '', side = k => `<i class="sd${k ? ' s' : ''}">${SIDE[k]}</i>`;
 const tm2 = at => { const d = new Date(at), h = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return d.toDateString() === new Date().toDateString() ? h : `${d.getMonth() + 1}/${d.getDate()} ${h}`; };
-const fold = x => x >= 1.05 ? `約 ${x >= 10 ? Math.round(x) : x.toFixed(1)} 倍` : x >= .9 ? '沒差' : '拖累價格', lv = x => x >= 1.5 ? 'hi' : x >= 1.05 ? 'mid' : 'lo';
+const fold = x => `碑牌價值增幅 ×${x >= 10 ? Math.round(x) : x.toFixed(1)}`, lv = x => x >= 1.5 ? 'hi' : x >= 1.05 ? 'mid' : 'lo';
 const txt = (i, s) => { const e = $(i); if (e.textContent !== s) { e.textContent = s; e.title = s; } };
 function tEst() { // 回傳上方估價卡要寫什麼；ask＝要去市集補查
   const d = tdat(); if (!d || d.none) return { s: `${tt}碑牌`, b: tErr ? '抓不到行情' : '讀取中…', n: tErr || '第一次約等 20 秒，之後會自動更新' };
@@ -201,10 +201,10 @@ function drawEst() {
 }
 function tPick(h) { tLeft = null; if (TP.includes(h)) TP = TP.filter(x => x !== h); else { const k = taf(h).k, same = TP.filter(x => taf(x) && taf(x).k === k); if (same.length >= 2) { toast(`${SIDE[k]}最多 2 條，已換掉「${bare(tnm(same[0]))}」`); TP = TP.filter(x => x !== same[0]); } if (TP.length >= 4) TP = TP.filter(taf); TP = [...TP, h]; } drawEst(); }
 function drawT(top) {
-  $('tt').innerHTML = TL.map(d => { const x = TH && TH.l.find(z => z.t === d.t), c = !x || x.left === null ? '' : x.left <= .42 ? 'hi' : x.left <= .6 ? 'mid' : 'lo'; return `<button data-t="${d.t}" aria-pressed="${d.t === tt}"><b>${d.t}${x && x.rank <= 3 ? `<em>熱門 ${x.rank}</em>` : ''}</b><span class="${c}">${{ hi: '賣得快', mid: '賣得普通', lo: '賣得慢' }[c] || (TH ? '資料太少' : '熱度讀取中')}</span></button>`; }).join('') + `<div id="th" title="看架上的碑牌過一兩天還剩幾成，剩越少代表賣得越快">${TH ? `熱度 ${tm2(TH.at)}` : ''}</div>`; $('tt').querySelectorAll('button').forEach(b => b.onclick = () => openT(b.dataset.t));
-  document.querySelectorAll('#tg [data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === tv));
+  $('tt').innerHTML = TL.map(d => { const x = TH && TH.l.find(z => z.t === d.t), c = !x || x.left === null ? '' : x.left <= .42 ? 'hi' : x.left <= .6 ? 'mid' : 'lo'; return `<button data-t="${d.t}" aria-pressed="${d.t === tt}"><b>${d.t}${x && x.rank <= 3 ? `<em>熱門 ${x.rank}</em>` : ''}</b><span class="${c}">${{ hi: '賣得快', mid: '賣得普通', lo: '賣得慢' }[c] || (TH ? '資料太少' : '熱度讀取中')}</span></button>`; }).join('') + '<button id="th"><span></span><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 5.700M20 4v7h-7"/></svg></button>'; drawTh(); $('tt').querySelectorAll('[data-t]').forEach(b => b.onclick = () => openT(b.dataset.t));
+  document.querySelectorAll('#tg [data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === tv)); $('to').hidden = tv !== 'af'; $('to').textContent = tso === 'p' ? '照價格排 ⇅' : '照增幅排 ⇅';
   const d = tdat(), box = $('tr'), y = top ? 0 : box.scrollTop; if (!d || d.none) box.innerHTML = tErr ? '' : '<div class="sk"></div>'.repeat(6);
-  else if (tv === 'af') { const mx = Math.log(1 + Math.max(...d.af.map(a => a.x))); box.innerHTML = d.af.map((a, i) => `<button class="tw" data-h="${a.h}"><span class="ck"></span><span class="tx"><em>${i + 1}</em>${side(a.k)}<span>${hl(a.name)}</span></span><span class="tp">${money(a.mid)}</span><span class="tb2 ${lv(a.x)}"><i style="width:${Math.max(4, Math.log(1 + a.x) / mx * 100)}%"></i></span><span class="tf ${lv(a.x)}">${few(a.n)}${fold(a.x)}</span></button>`).join(''); }
+  else if (tv === 'af') { const pr = tso === 'p', l = pr ? [...d.af].sort((a, b) => b.mid - a.mid || b.x - a.x) : d.af, val = a => Math.log(1 + (pr ? a.mid * 4 : a.x)), mx = Math.max(...l.map(val)); box.innerHTML = l.map((a, i) => `<button class="tw" data-h="${a.h}"><span class="ck"></span><span class="tx"><em>${i + 1}</em>${side(a.k)}<span>${hl(a.name)}</span></span><span class="tp">${few(a.n)}${money(a.mid)}</span><span class="tb2 ${pr ? (a.mid >= .95 ? 'hi' : a.mid >= .3 ? 'mid' : 'lo') : lv(a.x)}"><i style="width:${Math.max(4, val(a) / mx * 100)}%"></i></span><span class="tf ${lv(a.x)}" title="其他詞條一樣時，多這一條，碑牌開價大約變成 ${a.x >= 10 ? Math.round(a.x) : a.x.toFixed(1)} 倍">${fold(a.x)}</span></button>`).join(''); }
   else { const l = d.co.slice(0, 20); box.innerHTML = l.length ? l.map(c => `<button class="tw two" data-c="${tkey(c.a)}"><span class="ck"></span><span class="t2x">${c.a.map(h => `<span class="tx">${side((taf(h) || { k: 1 }).k)}<span>${hl(tnm(h))}</span></span>`).join('')}</span><span class="t2p"><span class="tp">${money(c.mid)}</span><span class="tf lo">${few(c.n)}便宜的 ${money(c.lo)}</span></span></button>`).join('') : '<div class="empty">樣本不夠，還算不出組合<br>到「詞條排行」勾兩條，會直接去市集查</div>'; }
   box.querySelectorAll('[data-h]').forEach(b => b.onclick = () => tPick(b.dataset.h)); box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { tLeft = null; const c = b.dataset.c.split(' '); TP = tkey(TP) === b.dataset.c ? [] : c; drawEst(); }); box.scrollTop = y; drawEst(); tStat();
 }
@@ -221,8 +221,11 @@ function openT(t, keep) { if (t === tt && !keep) return; tt = t; tErr = ''; if (
 async function initT() { if (!TL.length) { const r = await api.tabs(); if (r.error) { tErr = r.error; $('tz').hidden = !r.verify; drawT(); return; } TL = r.list; TH = r.heat; } openT(tt, true); }
 async function f8Tab(r) { setOpen(false); tNames = Object.fromEntries(r.hs.map((h, i) => [h, r.names[i]])); tab(3); if (!TL.length) await initT(); tv = 'af'; tt = r.t; TP = r.hs.slice(0, 4); tLeft = r.left; openT(r.t, true); if (!TP.length) toast('這張沒有詞綴，顯示白板的價格'); }
 document.querySelectorAll('#tg [data-v]').forEach(b => b.onclick = () => { if (tv === b.dataset.v) return; tv = b.dataset.v; drawT(true); rise($('tr'), 0, 8); });
+$('to').onclick = () => { tso = tso === 'p' ? 'x' : 'p'; drawT(true); rise($('tr'), 0, 8); toast(tso === 'p' ? '照一般開價，貴的在前面' : '照碑牌價值增幅：×2 就是多這條，開價變 2 倍'); };
 $('ta').onclick = () => { clearTimeout(tWait); tGet(true); }; $('tz').onclick = () => api.verify();
-api.on('tabheat', h => { TH = h; if (TL.length) drawT(); });
+// 熱度：平常自己慢慢量，點一下就馬上量，約 1 分鐘
+function drawTh() { const b = $('th'); if (!b) return; const on = THp >= 0; b.disabled = on && thGo; b.classList.toggle('spin', on); b.querySelector('span').textContent = on ? `熱度更新中 ${Math.round(THp / 16 * 100)}%` : TH ? `熱度 ${tm2(TH.at)}` : '更新熱度'; b.title = '按一下重新量熱度，約 1 分鐘。看架上的碑牌過一兩天還剩幾成，剩越少代表賣得越快'; b.onclick = async () => { thGo = true; THp = Math.max(0, THp); drawTh(); const r = await api.heatnow(); if (r && r.error) { THp = -1; thGo = false; drawTh(); toast(r.error); } }; }
+api.on('tabheat', x => { if (!x.done) { THp = x.p; return drawTh(); } THp = -1; const go = thGo; thGo = false; if (x.h) TH = x.h; if (x.verify) $('tz').hidden = false; if (TL.length) drawT(); if (go) toast(x.err || '熱度更新好了'); });
 api.on('tabnote', x => { if (x.t !== tt) return; if (x.cb) { if (x.w && tEst().ask) txt('tn', x.w); } else tStat(x.w || `更新中 ${x.p}%`); });
 
 api.on('note', t => { if (busy) note(t); }); api.on('item', showItem); api.on('newver', newver);
