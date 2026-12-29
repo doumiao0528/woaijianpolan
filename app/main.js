@@ -80,14 +80,15 @@ const viewOf = it => { const v = { name: it.name, base: it.base, rarity: it.rari
   if (it.ask) v.ask = { ...it.ask, name: S.names[it.ask.cur] || it.ask.cur, div: S.rates[it.ask.cur] ? it.ask.amount * S.rates[it.ask.cur] : null }; return v; };
 const setOff = (it, off) => { if (Array.isArray(off)) it.mods.forEach((m, i) => { m.on = !off.includes(i); }); };
 const ctxOf = my => ({ transport: http, league: S.league, rates: S.rates, names: S.names, idx: S.idx, note: t => my === job && say('note', t), dead: () => my !== job, pool: last && last.pool, cache: last && last.cache });
+let busyQ = 0; // 查裝備時，碑牌的抓取先讓路
 ipcMain.handle('query', async (_, raw, off, fresh) => {
-  const my = ++job; raw = String(raw).slice(0, 8000);
+  const my = ++job; raw = String(raw).slice(0, 8000); busyQ++;
   try {
     await init(); const it = Core.parse(raw, S.idx, S.bases); if (it.error) return { error: it.error }; setOff(it, off);
     if (!last || last.raw !== raw || fresh) last = { raw, it, pool: new Map(), cache: new Map() }; last.it = it; const view = viewOf(it); if (!off) say('item', view);
     const res = await Engine.run(it, ctxOf(my)); if (my !== job) return { stale: true }; last.url = res.url; last.steps = res.steps;
     const p = pub(); delete p.cats; return { item: view, ...res, ...p };
-  } catch (e) { return my !== job || e.stale ? { stale: true } : fail(e); }
+  } catch (e) { return my !== job || e.stale ? { stale: true } : fail(e); } finally { busyQ--; }
 });
 // 勾選改變時：先用手上已有的掛單立刻重排，不連網路
 ipcMain.handle('rerank', (_, off) => { if (!last || !S) return null; job++; setOff(last.it, off); const p = pub(); delete p.cats; return { item: viewOf(last.it), ...Engine.rank(last.it, [...last.pool.values()], ctxOf(job)), steps: last.steps || [], url: last.url, ...p }; });
@@ -133,6 +134,50 @@ ipcMain.handle('offers', async (_, id) => { const my = ++ofJob, dead = () => { i
     } return { list: [], err: '市集現在查太多次，晚點再按更新。' };
   } catch (e) { return e.stale ? { stale: true } : { list: [], err: e.message }; } });
 ipcMain.handle('offstop', () => { ofJob++; });
+/* ---- 碑牌行情：點到才抓，停在那種碑牌就每 10 分鐘更新；只用 24 小時內抓到的掛單 ---- */
+let tbs = null, tbJob = 0, cbJob = 0; const M = 6e4, OPEN = 30 * M, LIVE = 10 * M, CB = 30 * M, KEEP = 24 * 36e5, tseen = new Map(), sleep = ms => new Promise(r => setTimeout(r, ms));
+function tbOf() { if (!tbs) { const f = load('tablets.json'); tbs = f && f.v === 1 && f.L ? f : { v: 1, L: {} }; } if (!tbs.L[S.league]) tbs.L[S.league] = Core.tseed(S.league); return tbs.L[S.league]; }
+const tpub = (t, d) => d ? { t, at: d.at, n: d.n, base: d.base, plain: d.plain, old: Date.now() - d.at > OPEN, af: d.af.map(a => ({ ...a, name: Core.tname(a.h, tstat(a.h)) })), co: d.co, cb: d.cb || {} } : { t, none: true, old: true };
+let tst = null; const tstat = h => { if (!tst) { tst = {}; for (const g of S.stats.result) for (const e of g.entries) { const k = e.id.split('stat_')[1]; if (k && !tst[k]) tst[k] = Core.clean(e.text).replace(/\n/g, ' '); } } return tst[h]; };
+async function tcall(url, body, gate, dead, say2) { // 共用查價的限速；被市集要求暫停就倒數，不硬闖
+  for (let n = 0; n < 3; n++) {
+    while (busyQ > 0) { dead(); say2('先讓裝備查價跑完'); await sleep(400); }
+    while (Date.now() < ofBlock) { dead(); say2(`市集要求等 ${Math.ceil((ofBlock - Date.now()) / 1000)} 秒`); await sleep(1000); }
+    await gate(s => { dead(); say2(`等 ${s} 秒，避免查太快`); }); dead();
+    try { return await http(url, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), raw429: true }); } catch (e) { if (!e.after) throw e; ofBlock = Date.now() + e.after * 1000 + 500; }
+  } throw new Error('市集現在查太多次，晚點再更新。');
+}
+const tsearch = (q, dead, s) => tcall(`${HOST}/api/trade2/search/poe2/${encodeURIComponent(S.league)}`, q, Engine.sGate, dead, s);
+const tfetch = (ids, id, dead, s) => tcall(`${HOST}/api/trade2/fetch/${ids.join(',')}?query=${id}&realm=poe2`, null, Engine.fGate, dead, s);
+const tjob = () => { const my = ++tbJob, lg = S.league; return () => { if (my !== tbJob || lg !== S.league) throw Object.assign(new Error('stale'), { stale: true }); }; };
+ipcMain.handle('tabs', async () => { try { await init(); const L = tbOf(); const h = heatPub(); heat(); return { list: Core.TABS.map(t => tpub(t, L[t])), heat: h }; } catch (e) { return fail(e); } });
+let heating = false; const heatPub = () => { tbs.H = tbs.H || {}; const h = tbs.H[S.league] || (S.league === Core.THEAT.league ? Core.THEAT : null); return h ? { at: h.at, l: Core.theat(h.d) } : null; };
+async function heat() { // 三小時量一次，每 30 秒才查一下，不搶查價的次數
+  if (heating) return; const now = heatPub(); if (now && Date.now() - now.at < 3 * 36e5) return; heating = true; const lg = S.league, d = {}, dead = () => { if (lg !== S.league) throw new Error('stale'); };
+  try { for (const t of Core.TABS) { const v = []; for (const age of ['1day', '3days']) { await sleep(process.env.PRICE_MOCK ? 50 : 30000); v.push((await tsearch(Core.tabQuery(t, { age }), dead, () => {})).total); } d[t] = v; } tbs.H[lg] = { at: Date.now(), d }; save('tablets.json', tbs); say('tabheat', heatPub()); } catch {} finally { heating = false; }
+}
+ipcMain.handle('tabget', async (_, t, force, auto) => {
+  try { await init(); const L = tbOf(); if (!Core.TABS.includes(t)) return { error: '沒有這種碑牌。' }; heatPub(); heat(); if (L[t] && !force && Date.now() - L[t].at < (auto ? LIVE : OPEN)) return tpub(t, L[t]);
+    const dead = tjob(), got = [], tot = []; let step = 0; const ALL = Core.TSTEP.length + Core.TSTEP.reduce((s, x) => s + x.take / 10, 0), tell = w => say('tabnote', { t, p: Math.round(step / ALL * 100), w });
+    if (!S.rates.chance) await toDiv('chance').catch(() => {});
+    for (const st of Core.TSTEP) { tell(); const r = await tsearch(Core.tabQuery(t, { min: st.min }), dead, tell); step++; tot.push(r.total); const ids = r.result.slice(0, st.take);
+      for (let i = 0; i < st.take; i += 10) { const part = ids.slice(i, i + 10), need = part.filter(x => !tseen.has(x)); tell(); if (need.length) for (const x of (await tfetch(need, r.id, dead, tell)).result) { const w = x && Core.tabRow(x, S.rates); if (w) tseen.set(x.id, w); } got.push(...part.map(x => tseen.get(x)).filter(Boolean)); step++; } }
+    dead(); const now = Date.now(), m = new Map(((L[t] && L[t].rows) || []).filter(r => now - r.t < KEEP).map(r => [r.id, r])); for (const r of got) m.set(r.id, r); const rows = [...m.values()].sort((a, b) => b.t - a.t).slice(0, 450); if (tseen.size > 3000) tseen.clear();
+    if (rows.length < 20) throw new Error('市集上這種碑牌太少，算不出行情。'); const o = L[t], pr = !o ? null : o.pr && now - o.pr.at < KEEP ? o.pr : { at: now, af: o.af }; // 樣本少時參考的底，一天換一次，不會自己越算越偏
+    L[t] = { at: now, ...Core.tabAnalyze(rows, tot, o && { ...o, af: pr.af }), rows, pr, cb: Object.fromEntries(Object.entries((o && o.cb) || {}).filter(([, c]) => now - c.at < CB)) }; save('tablets.json', tbs); return tpub(t, L[t]);
+  } catch (e) { return e.stale ? { stale: true } : { t, ...fail(e) }; } });
+// 組合補查：市集會照價格排好，直接取第 25%、50% 那幾件；全中的不到 5 件，就拿掉最不加價的一條再查
+ipcMain.handle('tabcombo', async (_, t, hs) => {
+  try { await init(); const L = tbOf(), d = L[t]; hs = (Array.isArray(hs) ? hs : []).map(String).filter(h => /^\d+$/.test(h)).slice(0, 4); if (!d || !hs.length) return { stale: true };
+    const my = ++cbJob, lg = S.league, dead = () => { if (my !== cbJob || lg !== S.league) throw Object.assign(new Error('stale'), { stale: true }); }, tell = w => say('tabnote', { t, cb: true, w }), X = Object.fromEntries(d.af.map(a => [a.h, a.x])); let use = [...hs].sort((a, b) => (X[b] || 1) - (X[a] || 1));
+    for (;;) { const k = [...use].sort().join(' '); d.cb = d.cb || {}; let c = d.cb[k];
+      if (!c || Date.now() - c.at > CB) { tell(); const r = await tsearch(Core.tabQuery(t, { hs: use, sort: 'price' }), dead, tell), n = r.total, ids = r.result; c = { at: Date.now(), n, lo: null, mid: null };
+        if (ids.length) { const i1 = Math.ceil(n * .25) - 1, i2 = Math.ceil(n * .5) - 1, cap = i => Math.max(0, Math.min(ids.length - 1, i)), ix = [...new Set([0, i1 - 1, i1, i1 + 1, i2 - 1, i2, i2 + 1].map(cap))], f = await tfetch(ix.map(i => ids[i]), r.id, dead, tell);
+          const pr = ix.map((i, j) => { const x = f.result.find(z => z && z.id === ids[i]), w = x && Core.tabRow(x, S.rates); return w && [i, w.d]; }).filter(Boolean), near = i => pr.length ? [...pr].sort((a, b) => Math.abs(a[0] - i) - Math.abs(b[0] - i))[0][1] : null;
+          c.lo = near(cap(i1)); c.mid = near(cap(i2)); c.over = i2 >= ids.length; } d.cb[k] = c; save('tablets.json', tbs); }
+      dead(); if (c.n >= 5 && c.mid != null || use.length === 1) return { t, hs, use, ...c }; use = use.slice(0, -1); }
+  } catch (e) { return e.stale ? { stale: true } : { t, hs, ...fail(e) }; } });
+ipcMain.handle('tabparse', async (_, raw) => { try { await init(); const r = Core.tabParse(String(raw).slice(0, 8000), S.idx); if (r && r.hs) r.names = r.hs.map(h => Core.tname(h, tstat(h))); return r; } catch (e) { return fail(e); } });
 ipcMain.handle('drag', (_, on) => { // 小圖示拖曳：跟著滑鼠移動，放開時回報有沒有真的移動
   if (on) { const c = screen.getCursorScreenPoint(), b = win.getBounds(); let moved = false; clearInterval(dragT);
     dragT = setInterval(() => { const n = screen.getCursorScreenPoint(), dx = n.x - c.x, dy = n.y - c.y; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; if (moved) win.setBounds({ x: b.x + dx, y: b.y + dy, ...ICON }); dragT.moved = moved; }, 10); return; }

@@ -113,7 +113,7 @@ const flash = (box, prev) => { if (prev) box.querySelectorAll('b').forEach((b, i
 const setOpen = v => { $('sp').classList.toggle('on', v); $('st').classList.toggle('on', v); wake(); }; $('st').onclick = () => setOpen(!$('sp').classList.contains('on')); $('sd').onclick = () => setOpen(false); addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
 function drawOpt() { $('se').value = opt.dimSec; $('os').style.opacity = opt.dim ? 1 : .4; for (const i of ['se', 'sm', 'sa']) $(i).disabled = !opt.dim; $('o1').setAttribute('aria-checked', opt.dim); $('o2').value = opt.dimTo; $('ov').textContent = `${opt.dimTo}%`; $('or').style.opacity = opt.dim ? 1 : .4; $('o2').disabled = !opt.dim; }
 $('o1').onclick = async () => { opt.dim = !opt.dim; drawOpt(); opt = await api.opt({ dim: opt.dim }); wake(); }; let pv = 0; $('o2').oninput = () => { opt.dimTo = +$('o2').value; drawOpt(); document.body.style.opacity = opt.dimTo / 100; clearTimeout(pv); pv = setTimeout(() => { document.body.style.opacity = ''; api.opt({ dimTo: opt.dimTo }); wake(); }, 700); };
-$('lg').onchange = () => { api.league($('lg').value); toast('聯盟已切換，下次查價生效'); };
+$('lg').onchange = () => { api.league($('lg').value); TL = []; TP = []; tcb = null; if (view === 3) initT(); toast('聯盟已切換'); };
 const sec = v => { opt.dimSec = Math.max(3, Math.min(600, Math.round(v) || 15)); $('se').value = opt.dimSec; api.opt({ dimSec: opt.dimSec }); anim($('se'), [{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 180 }); wake(); }; $('se').onchange = () => sec(+$('se').value); $('sm').onclick = () => sec(opt.dimSec <= 5 ? 3 : Math.ceil(opt.dimSec / 5) * 5 - 5); $('sa').onclick = () => sec(Math.floor(opt.dimSec / 5) * 5 + 5);
 $('lk').onclick = async () => toast(await api.shortcut() ? '桌面捷徑放好了' : '這台電腦建立不了捷徑');
 const newver = v => { $('up').hidden = false; $('up').textContent = `有新版 ${v}，點這裡套用`; rise($('up'), 0, -10); }; $('up').onclick = async () => { $('up').disabled = true; $('up').textContent = '更新中，程式會自己重開…'; const r = await api.update(true); $('up').disabled = false; if (r && r.err) { toast(r.err); $('up').textContent = `有新版 ${r.next || ''}，點這裡再試一次`; } };
@@ -127,10 +127,10 @@ const nm = id => { for (const c of cats) for (const i of c.items) if (i.id === i
 const lab = id => nm(id) + (AB[id] ? `（${AB[id]}）` : ''); const d3 = n => n == null ? '—' : n >= 1000 ? Math.round(n).toLocaleString() : n >= 100 ? String(Math.round(n)) : n >= 1 ? String(+n.toFixed(n >= 10 ? 1 : 2)) : String(+n.toPrecision(2));
 const hr = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:00`; };
 function tab(n) {
-  if (n === view) return; const dir = n > view ? 1 : -1, a = $('m' + view), b = $('m' + n); view = n; $('nv').className = n === 2 ? 't2' : ''; $('t1').setAttribute('aria-selected', n === 1); $('t2').setAttribute('aria-selected', n === 2); setOpen(false);
-  a.hidden = true; b.hidden = false; anim(b, [{ opacity: 0, transform: `translateX(${26 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 }); if (n === 2 && !$('gr').children.length) pick();
+  if (n === view) return; const dir = n > view ? 1 : -1, a = $('m' + view), b = $('m' + n); view = n; $('nv').className = 't' + n; for (const i of [1, 2, 3]) $('t' + i).setAttribute('aria-selected', n === i); setOpen(false);
+  a.hidden = true; b.hidden = false; anim(b, [{ opacity: 0, transform: `translateX(${26 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 }); if (n === 2 && !$('gr').children.length) pick(); if (n === 3) initT();
 }
-$('t1').onclick = () => tab(1); $('t2').onclick = () => tab(2);
+$('t1').onclick = () => tab(1); $('t2').onclick = () => tab(2); $('t3').onclick = () => tab(3);
 async function ratio(ids, force) {
   $('rb').classList.add('spin'); $('rb').disabled = true; const t0 = Date.now(), r = await api.ratio(ids || null, !!force); await new Promise(x => setTimeout(x, Math.max(0, 450 - (Date.now() - t0)))); $('rb').classList.remove('spin'); $('rb').disabled = false; if (r.error) { $('ri').textContent = r.error; return r; }
   const prev = vals && slots && slots.join() === r.slots.join() ? vals : null; slots = r.slots; vals = r.values;
@@ -172,6 +172,59 @@ function draw() {
   if (p) { const t = () => { qty = Math.max(1, +$('qn').value || 1); $('qo').textContent = `個，大約值 ${d3(qty * p.now)} ${p.quote}`; }; $('qn').oninput = t; t(); }
 }
 
+/* ---- 碑牌行情 ---- */
+let TH = null, TL = [], tt = '裂痕', tv = 'af', TP = [], tNames = {}, tLeft = null, tcb = null, tErr = '', tLoad = null, tDeb = 0, tWait = 0, tAsk = 0;
+const SIDE = ['前綴', '後綴'], tdat = (t = tt) => TL.find(x => x.t === t), taf = h => { const d = tdat(); return d && !d.none && d.af.find(a => a.h === h); }, tnm = h => { const a = taf(h); return a ? a.name : tNames[h] || '沒見過的詞條'; };
+const bare = s => String(s).replace(/\*/g, ''), hl = s => esc(s).replace(/\*([^*]+)\*/g, '<b class="kw">$1</b>'), tkey = l => [...l].sort().join(' '), few = n => n < 10 ? '<i class="fw">樣本少</i>' : '', side = k => `<i class="sd${k ? ' s' : ''}">${SIDE[k]}</i>`;
+const tm2 = at => { const d = new Date(at), h = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return d.toDateString() === new Date().toDateString() ? h : `${d.getMonth() + 1}/${d.getDate()} ${h}`; };
+const fold = x => x >= 1.05 ? `約 ${x >= 10 ? Math.round(x) : x.toFixed(1)} 倍` : x >= .9 ? '沒差' : '拖累價格', lv = x => x >= 1.5 ? 'hi' : x >= 1.05 ? 'mid' : 'lo';
+const txt = (i, s) => { const e = $(i); if (e.textContent !== s) { e.textContent = s; e.title = s; } };
+function tEst() { // 回傳上方估價卡要寫什麼；ask＝要去市集補查
+  const d = tdat(); if (!d || d.none) return { s: `${tt}碑牌`, b: tErr ? '抓不到行情' : '讀取中…', n: tErr || '第一次約等 20 秒，之後會自動更新' };
+  if (!TP.length) return { s: d.plain ? `白板${tt}碑牌的一般開價` : `便宜的${tt}碑牌開價`, b: money(d.base), n: '勾下面的詞條，這裡會換成那個組合的價格' };
+  const A = TP.map(taf).filter(Boolean), used = tLeft !== null && tLeft < 10 ? `，這張只剩 ${tLeft} 次` : '';
+  if (TP.length > 1 && A.length === TP.length && A.every(a => a.x < 1.1)) { const v = Math.min(...A.map(a => a.lo)); return { s: `這 ${TP.length} 條都不加價，通常只開`, b: money(v), n: `不用等高價${used}`, v }; }
+  if (TP.length === 1 && A[0] && A[0].n >= 10) return { s: `有這條的一般開價，便宜的 ${money(A[0].lo)}`, b: money(A[0].mid), n: `${A[0].n} 筆掛單${used}`, v: A[0].mid };
+  const pair = TP.length === 2 && d.co.find(c => tkey(c.a) === tkey(TP)); if (pair && pair.n >= 10) return { s: `兩條都有的一般開價，便宜的 ${money(pair.lo)}`, b: money(pair.mid), n: `${pair.n} 筆掛單${used}`, v: pair.mid };
+  if (tcb && tcb.t === tt && tkey(tcb.hs) === tkey(TP)) { if (tcb.error) return { s: '組合補查失敗', b: '先看單條', n: tcb.error };
+    if (tcb.mid == null) return { s: TP.length > 1 ? '這個組合' : '這條詞綴', b: '現在沒人在賣', n: '沒有價格可以參考' };
+    const all = tcb.use.length === TP.length; return { s: all ? `${TP.length > 1 ? `${TP.length} 條全中` : '有這條'}的一般開價，便宜的 ${money(tcb.lo)}` : `全中的太少，用最值錢的 ${tcb.use.length} 條估，便宜的 ${money(tcb.lo)}`, b: (tcb.over ? '至少 ' : '') + money(tcb.mid), n: `${tcb.n} 件在賣${tcb.n < 10 ? '，件數少，參考就好' : ''}${used}${all ? '' : `，變暗的詞條沒算進去`}`, use: tcb.use, v: tcb.n >= 3 ? tcb.mid : undefined }; }
+  const g = Math.max(0, ...A.filter(a => a.n >= 10).map(a => a.mid)); return { s: '先看其中最貴的那條', b: g ? `至少 ${money(g)}` : '補查中…', n: '正在市集補查這個組合…', ask: true };
+}
+function drawEst() {
+  const e = tEst(), was = $('tp').textContent; txt('ts', e.s); txt('tn', e.n); $('tp').textContent = e.b; if (was && was !== e.b && view === 3) anim($('tp'), [{ transform: 'translateY(4px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 200 });
+  const b = $('tv'), [c, w] = e.v === undefined ? ['', ''] : e.v >= .95 ? ['hi', '留著賣'] : e.v >= .3 ? ['mid', '有空再賣'] : ['lo', '自己用掉']; b.className = c; b.textContent = w; b.hidden = !w;
+  const s = [null, null, null, null], put = (h, k) => { const o = [k * 2, k * 2 + 1, 0, 1, 2, 3].find(i => !s[i]); if (o !== undefined) s[o] = h; }; TP.filter(taf).forEach(h => put(h, taf(h).k)); TP.filter(h => !taf(h)).forEach(h => put(h, 1));
+  const skip = h => e.use && !e.use.includes(h); $('tk').innerHTML = s.map((h, i) => h ? `<button data-h="${h}" class="${skip(h) ? 'no' : ''}" title="拿掉「${esc(bare(tnm(h)))}」">${side(i >> 1)}<span>${hl(tnm(h))}</span><b>×</b></button>` : `<div>${side(i >> 1)}<span>還沒勾</span></div>`).join(''); $('tk').querySelectorAll('button').forEach(x => x.onclick = () => tPick(x.dataset.h));
+  document.querySelectorAll('#tr .tw').forEach(r => r.setAttribute('aria-pressed', r.dataset.h ? TP.includes(r.dataset.h) : TP.length === 2 && tkey(TP) === r.dataset.c));
+  clearTimeout(tDeb); if (e.ask) { const my = ++tAsk, t = tt, hs = [...TP]; tDeb = setTimeout(async () => { const r = await api.tabcombo(t, hs); if (my !== tAsk || !r || r.stale) return; tcb = r; drawEst(); }, 650); } else tAsk++;
+}
+function tPick(h) { tLeft = null; if (TP.includes(h)) TP = TP.filter(x => x !== h); else { const k = taf(h).k, same = TP.filter(x => taf(x) && taf(x).k === k); if (same.length >= 2) { toast(`${SIDE[k]}最多 2 條，已換掉「${bare(tnm(same[0]))}」`); TP = TP.filter(x => x !== same[0]); } if (TP.length >= 4) TP = TP.filter(taf); TP = [...TP, h]; } drawEst(); }
+function drawT(top) {
+  $('tt').innerHTML = TL.map(d => { const x = TH && TH.l.find(z => z.t === d.t), c = !x || x.left === null ? '' : x.left <= .42 ? 'hi' : x.left <= .6 ? 'mid' : 'lo'; return `<button data-t="${d.t}" aria-pressed="${d.t === tt}"><b>${d.t}${x && x.rank <= 3 ? `<em>熱門 ${x.rank}</em>` : ''}</b><span class="${c}">${{ hi: '賣得快', mid: '賣得普通', lo: '賣得慢' }[c] || (TH ? '資料太少' : '熱度讀取中')}</span></button>`; }).join('') + `<div id="th" title="看架上的碑牌過一兩天還剩幾成，剩越少代表賣得越快">${TH ? `熱度 ${tm2(TH.at)}` : ''}</div>`; $('tt').querySelectorAll('button').forEach(b => b.onclick = () => openT(b.dataset.t));
+  document.querySelectorAll('#tg [data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === tv));
+  const d = tdat(), box = $('tr'), y = top ? 0 : box.scrollTop; if (!d || d.none) box.innerHTML = tErr ? '' : '<div class="sk"></div>'.repeat(6);
+  else if (tv === 'af') { const mx = Math.log(1 + Math.max(...d.af.map(a => a.x))); box.innerHTML = d.af.map((a, i) => `<button class="tw" data-h="${a.h}"><span class="ck"></span><span class="tx"><em>${i + 1}</em>${side(a.k)}<span>${hl(a.name)}</span></span><span class="tp">${money(a.mid)}</span><span class="tb2 ${lv(a.x)}"><i style="width:${Math.max(4, Math.log(1 + a.x) / mx * 100)}%"></i></span><span class="tf ${lv(a.x)}">${few(a.n)}${fold(a.x)}</span></button>`).join(''); }
+  else { const l = d.co.slice(0, 20); box.innerHTML = l.length ? l.map(c => `<button class="tw two" data-c="${tkey(c.a)}"><span class="ck"></span><span class="t2x">${c.a.map(h => `<span class="tx">${side((taf(h) || { k: 1 }).k)}<span>${hl(tnm(h))}</span></span>`).join('')}</span><span class="t2p"><span class="tp">${money(c.mid)}</span><span class="tf lo">${few(c.n)}便宜的 ${money(c.lo)}</span></span></button>`).join('') : '<div class="empty">樣本不夠，還算不出組合<br>到「詞條排行」勾兩條，會直接去市集查</div>'; }
+  box.querySelectorAll('[data-h]').forEach(b => b.onclick = () => tPick(b.dataset.h)); box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { tLeft = null; const c = b.dataset.c.split(' '); TP = tkey(TP) === b.dataset.c ? [] : c; drawEst(); }); box.scrollTop = y; drawEst(); tStat();
+}
+function tStat(w) { const d = tdat(), on = tLoad === tt; $('ta').classList.toggle('spin', on); $('ta').disabled = on; txt('tu', on ? w || '更新中…' : tErr ? tErr : d && !d.none ? `${tm2(d.at)} 更新・${tIdle() ? '自動更新暫停中' : '每 10 分鐘自動'}` : ''); $('tu').classList.toggle('err', !on && !!tErr); }
+// auto：畫面停在碑牌行情時自己更新，失敗就留著舊的；滑鼠正在清單上時先不換，免得點錯
+let tAct = Date.now(), tTry = 0; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { tAct = Date.now(); }, { passive: true });
+const offList = async () => { while (view === 3 && $('tr').matches(':hover') && Date.now() - tAct < 8000) await new Promise(r => setTimeout(r, 300)); };
+async function tGet(force, auto) { const t = tt; if (!auto) tErr = ''; tLoad = t; $('tz').hidden = true; tStat(); const r = await api.tabget(t, !!force, !!auto); if (r.stale) { if (tLoad === t) { tLoad = null; tStat(); } return; } if (auto && !r.error) await offList(); if (tLoad === t) tLoad = null;
+  if (r.error) { if (r.verify) $('tz').hidden = false; if (t === tt) { if (auto && !r.verify) return tStat(); tErr = r.verify ? '市集要你先驗證，按這裡' : r.error; auto ? tStat() : drawT(); } return; } tErr = ''; if (!TL.length) { const q = await api.tabs(); if (!q.error) { TL = q.list; TH = q.heat; } } TL = TL.map(x => x.t === t ? r : x); if (t === tt) TP = TP.filter(h => taf(h) || tNames[h]); drawT(); if (force) toast(`${t}碑牌更新好了`);
+  if (auto && t === tt && tcb && tcb.t === t) { const my = tAsk, q = await api.tabcombo(t, tcb.hs); if (my === tAsk && tcb && q && !q.stale && !q.error && tkey(q.hs) === tkey(tcb.hs)) { tcb = q; drawEst(); } } }
+const tIdle = () => Date.now() - tAct > 18e5; let tCol = false; api.on('collapsed', v => { tCol = v; });
+setInterval(() => { if (view !== 3) return; const d = tdat(); if (tLoad || tCol || !d || d.none || tIdle()) return tLoad || tStat(); if (Date.now() - d.at > 6e5 && Date.now() - tTry > 6e4 * (tErr ? 10 : 2)) { tTry = Date.now(); tGet(false, true); } }, 5000);
+function openT(t, keep) { if (t === tt && !keep) return; tt = t; tErr = ''; if (!keep) { TP = []; tLeft = null; } tcb = null; drawT(true); if (!keep) rise($('tr'), 0, 8); clearTimeout(tWait); const d = tdat(); if (tLoad !== t && (!d || d.old)) tWait = setTimeout(() => tGet(), 500); } // 停在這種半秒才抓，快速點過去不浪費次數
+async function initT() { if (!TL.length) { const r = await api.tabs(); if (r.error) { tErr = r.error; $('tz').hidden = !r.verify; drawT(); return; } TL = r.list; TH = r.heat; } openT(tt, true); }
+async function f8Tab(r) { setOpen(false); tNames = Object.fromEntries(r.hs.map((h, i) => [h, r.names[i]])); tab(3); if (!TL.length) await initT(); tv = 'af'; tt = r.t; TP = r.hs.slice(0, 4); tLeft = r.left; openT(r.t, true); if (!TP.length) toast('這張沒有詞綴，顯示白板的價格'); }
+document.querySelectorAll('#tg [data-v]').forEach(b => b.onclick = () => { if (tv === b.dataset.v) return; tv = b.dataset.v; drawT(true); rise($('tr'), 0, 8); });
+$('ta').onclick = () => { clearTimeout(tWait); tGet(true); }; $('tz').onclick = () => api.verify();
+api.on('tabheat', h => { TH = h; if (TL.length) drawT(); });
+api.on('tabnote', x => { if (x.t !== tt) return; if (x.cb) { if (x.w && tEst().ask) txt('tn', x.w); } else tStat(x.w || `更新中 ${x.p}%`); });
+
 api.on('note', t => { if (busy) note(t); }); api.on('item', showItem); api.on('newver', newver);
-api.on('hot', t => { $('tx').value = t; setOpen(false); tab(1); go(); }); api.on('keys', k => { if (!k.k1 || !k.k2) note('F8 或 F9 被別的程式占用了，請改用視窗上的按鈕。', 1); });
+api.on('hot', async t => { tAct = Date.now(); if (/碑牌/.test(t.split('--------')[0])) { const r = await api.tabparse(t); if (r && r.t) return f8Tab(r); } $('tx').value = t; setOpen(false); tab(1); go(); }); api.on('keys', k => { if (!k.k1 || !k.k2) note('F8 或 F9 被別的程式占用了，請改用視窗上的按鈕。', 1); });
 (async () => { wake(); const r = await api.init(); if (r.error) { note(r.error, 1); $('vf').hidden = !r.verify; $('pb').textContent = '我愛撿破爛'; return; } $('lg').innerHTML = r.leagues.map(l => `<option ${l === r.league ? 'selected' : ''}>${esc(l)}</option>`).join(''); opt = r.opt; drawOpt(); $('vr').textContent = r.ver; rates = r.rates; cats = r.cats; wake(); marks = await api.marks(); $('mn').textContent = marks.list.length; drawNames(); drawUnit(); if (opt.unit !== 'auto') setUnit(opt.unit, true); await ratio(); setInterval(() => ratio(), 6e5); })();

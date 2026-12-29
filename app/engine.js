@@ -43,5 +43,5 @@ async function run(it, ctx) {
   }
   return { ...rank(it, [...pool.values()].filter(x => mine.has(x.id)), ctx), steps, url: lastId ? `${HOST}/trade2/search/poe2/${encodeURIComponent(league)}/${lastId}` : null };
 }
-const api = { run, rank, listings, HOST }; if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
+const api = { run, rank, listings, HOST, sGate, fGate }; if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

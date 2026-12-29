@@ -1,15 +1,15 @@
 {
- "version": "1.7.2",
- "notes": "修正傳奇裝備的負抗性認不得",
+ "version": "1.8.4",
+ "notes": "新增「碑牌行情」：詞條排行、組合價、熱門碑牌、F8 查碑牌，每 10 分鐘自動更新",
  "files": {
-  "core.js": "b13e205a754292a2a89160d90ca7a2cfc50ca67d66deb05f75a26d90eb233dca",
-  "engine.js": "05c65230f0bf8e15938e52c777a4007ac8d9f27813bc5f8592a0946706672bce",
-  "main.js": "20e165b9604fc37cbac8f025124f0b3ddc300a9e13b331a576fa5a28d6542e66",
-  "preload.js": "66a48e474d9ee613bb5113a5a275db7c1f8b550a8e0d6adfbdf2571d45ccc132",
-  "ui.js": "0aa459b0b7021ad8e50642a32ca0759c702204a6782dcba91994bd0d9f4a2f1f",
-  "index.html": "8cb491f928abe36e5211c7d232d727693f8aef220c59bfb2603ef574ebf456ca",
+  "core.js": "a1c5f3cb990369f8e84d8dd34573906021eb8011133166843f97703eaef71d65",
+  "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
+  "main.js": "4f73296aefb6168c77feba875c59ed044541ad7c0317d129aa9dd26396a31ca9",
+  "preload.js": "55210f7fedb90638b7120efa309269d736b371fce697e1c885075463c6beabe4",
+  "ui.js": "62bcc3ae05903a755c358081756f9c07cca8597c0a939f9f22573f0f082c0f6f",
+  "index.html": "55a51acdbed2ef0b496344b8f9a4147d4e0b6ccbabf20bd458ca41b7ae226d9a",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "e47fecd4c9b3c2ef62c006de1a781faf5b86686f8fc5c30e89d06020651d8443"
+  "package.json": "70fb730c327063066911614e2c954983c204dd0e7a002d320c7c9f0cc8e5d77d"
  }
 }
