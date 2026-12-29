@@ -1,15 +1,15 @@
 {
- "version": "1.10.1",
- "notes": "更新完會跳出「更新了什麼」，設定裡可以再看一次",
+ "version": "1.12.0",
+ "notes": "1.12.0：輿圖判斷（機制搭配、換界石判斷、探險島嶼傳言與海上打法）、漲跌排行、收哪種通貨最划算、記號追蹤",
  "files": {
-  "core.js": "de5503d8981513db6e4b91b7b7a0712282ee21b100a282ff596c6a7a93295afc",
+  "core.js": "e7a9831494750b70459c7f38f304168256a226b1344811f4bf1c2b493219e337",
   "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
-  "main.js": "5737a6b328448b52729920ff0ed80bc38b93e65e5b392df4f3cbbfeee5c8d7cd",
-  "preload.js": "47e1414b8486f0c256ff5e4f742917b827f00577c4dccb272bd84eed5fee77c5",
-  "ui.js": "12d76f241ed9a508fc654e8a0de6d46176c1fd501b13adc57b2bcb636d05aea1",
-  "index.html": "ca0428cd65659f29a7defe065a39287ede2489cdab76174f6d380bced60ff040",
+  "main.js": "0ef74e963a56d88cae0cc9b8799934eb933412664945d6c0be1cf437288812f4",
+  "preload.js": "035cc7a7e6daa32441998655c530891417a31c0843fb6978c8ce0f70dc76ea89",
+  "ui.js": "e59c5ac2175358c8d3e7dfa42eae8e4a5a8adbb303a4e4a2dffaec1d7736420b",
+  "index.html": "1a3982e7bd191183ca682b999c89d919d19b5fc162d1ca97072e7a5f6fbf9421",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "fa24c99b707b15bf611c516b1c6ac3201b0edf326a1dcf8022bbe80b9d188038"
+  "package.json": "92640b237c869ca3ccef7f0c594b235dd21c903f158378daacb233cf9d56ccff"
  }
 }

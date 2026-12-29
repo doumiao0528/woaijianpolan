@@ -8,7 +8,7 @@ const FALLBACK = { divine: 1, chaos: 1 / 30.7, exalted: 1 / 728, chance: 1 / 21.
 let win, S = null, collapsed = false, bigBounds = null, iconPos = null, openedAt = null, job = 0, last = null, dragT = null;
 app.setPath('userData', path.join(app.getPath('appData'), '豆苗查價')); // 改名後沿用原本的設定
 const VER = require('./package.json').version;
-const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto' };
+const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto', weak: '' };
 const opt = () => ({ ...OPT, ...((load('settings.json') || {}).opt || {}) });
 const mk = new Map(); // 通貨行情快取
 const file = n => path.join(app.getPath('userData'), n);
@@ -57,17 +57,17 @@ async function build(force) {
   await refresh();
   return S;
 }
-/* 官方通貨交易所每小時成交：一小時一個檔、約 40 KB，抓過就存著，只留最近 24 小時 */
+/* 官方通貨交易所每小時成交：一小時一個檔、約 40 KB，抓過就存著，留最近 48 小時（比漲跌要用） */
 let cx = null, cxJob = null, cxTry = 0;
 const cxOk = () => cx && Object.keys(cx.h).some(h => cx.h[h] && Date.now() / 1000 - h < 4 * 3600);
 async function cxGet(h) { const u = `https://webtw.poecdn.com/api/currency-exchange/poe2/${h}`; if (MOCK) return MOCK(u);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await net.fetch(u, { signal: c.signal }); if (r.status === 404) return { markets: [] }; if (!r.ok) throw new Error('cx'); return JSON.parse(await r.text()); } finally { clearTimeout(t); } }
 function cxSync(force) {
   if (!cx) { const f = load('cx.json'); cx = f && f.v === 1 && f.h ? f : { v: 1, h: {} }; }
-  const now = Math.floor(Date.now() / 36e5) * 3600, miss = []; for (let d = 1; d <= 24; d++) if (!((now - d * 3600) in cx.h)) miss.push(now - d * 3600);
+  const now = Math.floor(Date.now() / 36e5) * 3600, miss = []; for (let d = 1; d <= 48; d++) if (!((now - d * 3600) in cx.h)) miss.push(now - d * 3600);
   if (!miss.length || Date.now() - cxTry < (force ? 5e3 : 6e4)) return cxJob || Promise.resolve();
   if (!cxJob) { cxTry = Date.now(); cxJob = (async () => { let got = 0; await Promise.all([0, 1, 2, 3, 4].map(async () => { while (miss.length) { const h = miss.shift(); try { const x = Core.cxHour(await cxGet(h)); if (!x) continue; const none = !Object.keys(x).length; if (none && now - h <= 7200) continue; cx.h[h] = x; got++; } catch {} } })); // 剛結束的那小時可能還沒出來，下次再抓
-    for (const h of Object.keys(cx.h)) if (h < now - 24 * 3600) delete cx.h[h]; if (got) save('cx.json', cx); })().finally(() => { cxJob = null; }); }
+    for (const h of Object.keys(cx.h)) if (h < now - 48 * 3600) delete cx.h[h]; if (got) save('cx.json', cx); })().finally(() => { cxJob = null; }); }
   return cxJob;
 }
 const cxHas = new Set(Object.values(Core.CXR));
@@ -149,7 +149,7 @@ ipcMain.handle('ratio', async (_, ids, force) => { try { const before = S && S.l
   const d = []; for (const i of S.slots) d.push(await toDiv(i, force)); return { slots: S.slots, values: d.map(x => x && d[0] ? d[0] / x : null), live: S.live, last: S.last, same: before === S.last, down }; } catch (e) { return fail(e); } });
 // 成交價先回傳；別人的開價另外排隊抓，不拖住畫面
 ipcMain.handle('currency', async (_, id, force) => { try { await init(); if (!S.names[id]) return { error: '找不到這種通貨。' }; const [, pairs] = await Promise.all([refresh(force), market(id, force)]), c = ofs.get(id);
-  return { id, name: S.names[id], down: !mk.has(id), pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), offers: c && Date.now() - c.at < 3e5 && !(force && Date.now() - c.at > 2e4) ? c : null, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
+  return { id, name: S.names[id], sell: cxOk() ? Core.cxSell(cx.h, S.league, id) : null, down: !mk.has(id), pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), offers: c && Date.now() - c.at < 3e5 && !(force && Date.now() - c.at > 2e4) ? c : null, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
 const ofs = new Map(); let ofJob = 0, ofBlock = 0;
 ipcMain.handle('offers', async (_, id) => { const my = ++ofJob, dead = () => { if (my !== ofJob) throw Object.assign(new Error('stale'), { stale: true }); }, wait = s => { dead(); say('offwait', { id, s }); };
   try { await init(); if (!S.names[id]) return { list: [], at: Date.now() }; if (id.startsWith('lin-')) return { list: [], err: '血脈寶石只能在遊戲內的通貨交易所買賣，市集沒有掛單。' };
@@ -159,6 +159,11 @@ ipcMain.handle('offers', async (_, id) => { const my = ++ofJob, dead = () => { i
       catch (e) { if (!e.after) throw e; ofBlock = Date.now() + e.after * 1000 + 500; }
     } return { list: [], err: '市集現在查太多次，晚點再按更新。' };
   } catch (e) { return e.stale ? { stale: true } : { list: [], err: e.message }; } });
+ipcMain.handle('movers', async () => { try { await init(); await cxSync(); return cxOk() ? { ...Core.cxMovers(cx.h, S.league), at: Math.max(...Object.keys(cx.h).map(Number)) * 1000 + 36e5 } : { l: [], down: true }; } catch { return { l: [], down: true }; } });
+ipcMain.handle('atlas', () => ({ ...Core.ATL, w: Core.ATL.w.filter(x => x[1] && x[3]).map(x => [x[1], x[3].split(' ')]), dic: Object.fromEntries([...new Set(Object.values(Core.ATL.m).flatMap(m => m.s.flatMap(s => s.b.flatMap(b => b.h))))].map(h => [h, Core.tname(h)])), kd: Core.tabKind(), ref: Core.AREF, pn: Core.APN }));
+ipcMain.handle('wayparse', (_, raw) => Core.wayParse(raw));
+// 記號追蹤：自己按才查，一次 10 件；查不到就是下架了（可能賣掉、也可能收回去）
+let aliving = false; ipcMain.handle('alive', async (_, ids) => { if (aliving) return { busy: true }; aliving = true; const out = {}; try { await init(); ids = (Array.isArray(ids) ? ids : []).filter(x => /^[0-9a-f]{64}$/.test(x)).slice(0, 100); for (let i = 0; i < ids.length; i += 10) { const part = ids.slice(i, i + 10), j = await tcall(`${HOST}/api/trade2/fetch/${part.join(',')}?realm=poe2`, null, Engine.fGate, () => {}, () => {}); if (!Array.isArray(j.result)) throw new Error('市集回的資料不對，等一下再試。'); const got = new Map(j.result.filter(x => x && x.id).map(x => [x.id, x])); for (const id of part) { const x = got.get(id), p = x && x.listing && x.listing.price; out[id] = x ? { on: 1, amount: p ? p.amount : null, cur: p ? p.currency : null, curName: p ? S.names[p.currency] || p.currency : null } : { on: 0 }; } } return { r: out }; } catch (e) { return { r: out, err: e.message, verify: !!e.verify }; } finally { aliving = false; } });
 ipcMain.handle('offstop', () => { ofJob++; });
 /* ---- 碑牌行情：點到才抓，停在那種碑牌就每 10 分鐘更新；只用 24 小時內抓到的掛單 ---- */
 let tbs = null, tbJob = 0, cbJob = 0; const M = 6e4, OPEN = 30 * M, LIVE = 10 * M, CB = 30 * M, KEEP = 24 * 36e5, tseen = new Map(), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -211,7 +216,7 @@ ipcMain.handle('drag', (_, on) => { // 小圖示拖曳：跟著滑鼠移動，�
   const mv = !!(dragT && dragT.moved); clearInterval(dragT); dragT = null; if (mv) { const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea; iconPos = { x: Math.max(a.x, Math.min(b.x, a.x + a.width - ICON.width)), y: Math.max(a.y, Math.min(b.y, a.y + a.height - ICON.height)) }; win.setBounds({ ...iconPos, ...ICON }); } return mv; });
 ipcMain.handle('clip', () => clipboard.readText().slice(0, 8000));
 ipcMain.handle('copy', (_, t) => clipboard.writeText(String(t)));
-ipcMain.handle('open', (_, u) => { if (/^https:\/\/pathofexile\.tw\/trade2\//.test(u)) shell.openExternal(u); });
+const SRCU = new Set(Object.values(Core.ATL.src).map(x => x[1])); ipcMain.handle('open', (_, u) => { if (/^https:\/\/pathofexile\.tw\/trade2\//.test(u) || SRCU.has(u)) shell.openExternal(u); });
 ipcMain.handle('verify', () => { const w = new BrowserWindow({ width: 1000, height: 760, title: '台服市集', autoHideMenuBar: true, webPreferences: { sandbox: true } }); w.loadURL(`${HOST}/trade2/search/poe2`); });
 ipcMain.handle('collapse', (_, v) => setCollapsed(v)); ipcMain.handle('quit', () => app.quit());
 
