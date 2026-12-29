@@ -1,15 +1,15 @@
 {
- "version": "1.10.0",
- "notes": "F10 標出探險獎勵價格和靈魂之井階級；價格改用官方成交資料；新增血脈寶石",
+ "version": "1.10.1",
+ "notes": "更新完會跳出「更新了什麼」，設定裡可以再看一次",
  "files": {
   "core.js": "de5503d8981513db6e4b91b7b7a0712282ee21b100a282ff596c6a7a93295afc",
   "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
-  "main.js": "53ab79f1d3161757aa72367766fc4bcb3fd13253969f13e1a20aa7ab5083547c",
-  "preload.js": "7dda6c26d8a586677a62f06a8554c5c04c8dfb334723fd9b7dc2d29f6d5404bf",
-  "ui.js": "35fadc0c361187ce00009f947213d0af5ab1c09a6c0ba1b02a79a669fa1c8816",
-  "index.html": "06ed4ede937dbacb1dbf0269e59ae6b79dc433e9c50a4edce52fafd531b6e844",
+  "main.js": "5737a6b328448b52729920ff0ed80bc38b93e65e5b392df4f3cbbfeee5c8d7cd",
+  "preload.js": "47e1414b8486f0c256ff5e4f742917b827f00577c4dccb272bd84eed5fee77c5",
+  "ui.js": "12d76f241ed9a508fc654e8a0de6d46176c1fd501b13adc57b2bcb636d05aea1",
+  "index.html": "ca0428cd65659f29a7defe065a39287ede2489cdab76174f6d380bced60ff040",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "bf6060ed5db21f1702ee6ebe35ca80e280770b4eb72bbb6db2088bc7957a2d4e"
+  "package.json": "fa24c99b707b15bf611c516b1c6ac3201b0edf326a1dcf8022bbe80b9d188038"
  }
 }

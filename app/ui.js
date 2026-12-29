@@ -348,5 +348,17 @@ api.on('scan', async p => { if (rBusy) return; rBusy = true; const my = ++rJob;
     for (const n of gs) { if (my !== rJob || rKey !== key) return; const m = gem(n); val[n] = await api.gemask(m[2], m[1] || 0); draw(1); }
   } catch (e) { api.scanshow({ msg: '這次沒讀成功，再按一次 F10' }); } finally { if (my === rJob) rBusy = false; } });
 
-api.on('hot', async t => { tAct = Date.now(); if (/碑牌/.test(t.split('--------')[0])) { const r = await api.tabparse(t); if (r && r.t) return f8Tab(r); } $('tx').value = t; setOpen(false); tab(1); go(); }); api.on('keys', k => { if (!k.k1 || !k.k2) note('F8 或 F9 被別的程式占用了，請改用視窗上的按鈕。', 1); else if (!k.k3) note('F10 被別的程式占用了，暫時不能看探險獎勵。', 1); });
+/* ---- 更新內容：每次發新版在最上面加一段。n 新增、b 改善或修正、t 提醒 ---- */
+const NEWS = [
+  ['1.10.1', [['n', '更新完會跳出這張卡，告訴你改了什麼；設定裡可以再看一次']]],
+  ['1.10.0', [['n', '探險打開「符形組合」按 F10，旁邊會標出每項獎勵的價格'], ['n', '「靈魂之井」三選一按 F10，會標出每個選項是第幾階'], ['n', '通貨行情多了「血脈輔助寶石」分類'], ['b', '通貨價格改用官方每小時成交資料，更準'], ['b', '找不到條件全中的同類裝備時，會提醒你可以開更高'], ['t', '遊戲要用「無邊框視窗」，F10 才讀得到畫面']]],
+  ['1.8.6', [['b', '碑牌排行照價格排，也能切換成照增幅排'], ['n', '碑牌熱度可以自己按更新']]]];
+const vnum = v => v.split('.').reduce((t, x) => t * 1000 + (+x || 0), 0); let wFrom = null;
+function wShow(l) { wFrom = document.activeElement; $('wl').innerHTML = l.map(([v, r]) => `<h3>${v} 版</h3>` + r.map(([k, t]) => `<p><i class="${k}">${{ n: '新增', b: '改善', t: '提醒' }[k]}</i><span>${esc(t)}</span></p>`).join('')).join(''); $('wn').hidden = false; $('wl').scrollTop = 0; anim($('wc'), [{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240 }); $('wo').focus({ preventScroll: true }); wake(); }
+function wHide() { if ($('wn').hidden) return; $('wn').hidden = true; api.seen(true); if (wFrom && wFrom.focus) wFrom.focus({ preventScroll: true }); }
+$('wo').onclick = wHide; $('wn').onclick = e => { if (e.target === $('wn')) wHide(); }; $('wa').onclick = () => { setOpen(false); wShow(NEWS); };
+$('wn').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wHide(); } else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === $('wo') ? $('wl') : $('wo')).focus(); } });
+api.seen().then(v => { if (!v) return; const l = NEWS.filter(x => vnum(x[0]) > vnum(v)).slice(0, v === '0.0.0' ? 2 : 4); if (l.length) wShow(l); else api.seen(true); });
+
+api.on('hot', async t => { wHide(); tAct = Date.now(); if (/碑牌/.test(t.split('--------')[0])) { const r = await api.tabparse(t); if (r && r.t) return f8Tab(r); } $('tx').value = t; setOpen(false); tab(1); go(); }); api.on('keys', k => { if (!k.k1 || !k.k2) note('F8 或 F9 被別的程式占用了，請改用視窗上的按鈕。', 1); else if (!k.k3) note('F10 被別的程式占用了，暫時不能看探險獎勵。', 1); });
 (async () => { wake(); const r = await api.init(); if (r.error) { note(r.error, 1); $('vf').hidden = !r.verify; $('pb').textContent = '我愛撿破爛'; return; } $('lg').innerHTML = r.leagues.map(l => `<option ${l === r.league ? 'selected' : ''}>${esc(l)}</option>`).join(''); opt = r.opt; drawOpt(); $('vr').textContent = r.ver; rates = r.rates; cats = r.cats; wake(); marks = await api.marks(); $('mn').textContent = marks.list.length; drawNames(); drawUnit(); if (opt.unit !== 'auto') setUnit(opt.unit, true); await ratio(); setInterval(() => ratio(), 6e5); })();
