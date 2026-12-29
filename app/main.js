@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, net, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, net, shell, screen, desktopCapturer, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path');
 const Core = require('./core.js'), Engine = require('./engine.js');
 const MOCK = process.env.PRICE_MOCK ? require(process.env.PRICE_MOCK) : null;
@@ -52,11 +52,27 @@ async function build(force) {
     save('data.json', c);
   }
   const st = load('settings.json') || {};
+  c = { ...c, names: { ...c.names, ...Object.fromEntries(Core.LIN.map(x => [x.id, x.name])) }, cats: [...c.cats.filter(g => g.label !== '血脈輔助寶石'), { label: '血脈輔助寶石', items: Core.LIN }] };
   S = { ...c, at: Date.now(), idx: Core.buildIndex(c.stats), league: c.leagues.includes(st.league) ? st.league : c.leagues[0], rates: S ? S.rates : { ...FALLBACK }, live: S ? S.live : false, last: S ? S.last : null, slots: Array.isArray(st.slots) && st.slots.length === 3 && st.slots.every(i => c.names[i]) ? st.slots : ['divine', 'exalted', 'chaos'] };
   await refresh();
   return S;
 }
-async function market(id, force) { // 10 分鐘內不重抓；來源每小時更新一次
+/* 官方通貨交易所每小時成交：一小時一個檔、約 40 KB，抓過就存著，只留最近 24 小時 */
+let cx = null, cxJob = null, cxTry = 0;
+const cxOk = () => cx && Object.keys(cx.h).some(h => cx.h[h] && Date.now() / 1000 - h < 4 * 3600);
+async function cxGet(h) { const u = `https://webtw.poecdn.com/api/currency-exchange/poe2/${h}`; if (MOCK) return MOCK(u);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await net.fetch(u, { signal: c.signal }); if (r.status === 404) return { markets: [] }; if (!r.ok) throw new Error('cx'); return JSON.parse(await r.text()); } finally { clearTimeout(t); } }
+function cxSync(force) {
+  if (!cx) { const f = load('cx.json'); cx = f && f.v === 1 && f.h ? f : { v: 1, h: {} }; }
+  const now = Math.floor(Date.now() / 36e5) * 3600, miss = []; for (let d = 1; d <= 24; d++) if (!((now - d * 3600) in cx.h)) miss.push(now - d * 3600);
+  if (!miss.length || Date.now() - cxTry < (force ? 5e3 : 6e4)) return cxJob || Promise.resolve();
+  if (!cxJob) { cxTry = Date.now(); cxJob = (async () => { let got = 0; await Promise.all([0, 1, 2, 3, 4].map(async () => { while (miss.length) { const h = miss.shift(); try { const x = Core.cxHour(await cxGet(h)); if (!x) continue; const none = !Object.keys(x).length; if (none && now - h <= 7200) continue; cx.h[h] = x; got++; } catch {} } })); // 剛結束的那小時可能還沒出來，下次再抓
+    for (const h of Object.keys(cx.h)) if (h < now - 24 * 3600) delete cx.h[h]; if (got) save('cx.json', cx); })().finally(() => { cxJob = null; }); }
+  return cxJob;
+}
+const cxHas = new Set(Object.values(Core.CXR));
+async function market(id, force) { // 先看官方每小時成交；對照表沒有、或官方連不上，才用 poe2db
+  if (cxHas.has(id)) { await cxSync(force); if (cxOk()) { const pairs = Core.cxPairs(cx.h, S.league, id); mk.set(id, { at: 0, pairs }); down = false; return pairs; } if (id.startsWith('lin-')) { down = true; return []; } }
   const c = mk.get(id); if (c && Date.now() - c.at < (force ? 5e3 : 6e5)) return c.pairs;
   let pairs = []; try { pairs = Core.parseMarket(await http(`https://poe2db.tw/tw/Economy_${encodeURIComponent(id)}`)); down = false; } catch { down = true; return c ? c.pairs : []; } // 沒連上就不記成「查不到」
   if (!pairs.length && c && c.pairs.length) return c.pairs;
@@ -66,16 +82,18 @@ async function refresh(force) {
   const p = await market('divine', force), g = n => (p.find(x => x.quote === n) || {}).now, e = g('崇高石'), c = g('混沌石');
   S.live = !!(e && c); if (e) S.rates.exalted = 1 / e; if (c) S.rates.chaos = 1 / c; S.last = p.length ? Math.max(...p.map(x => x.last)) : null;
 }
+const qr = p => ({ 神聖石: 1, 崇高石: S.rates.exalted, 混沌石: S.rates.chaos }[p.quote] || 0);
 async function toDiv(id, force) {
   if (id === 'divine') return 1; if (id === 'exalted' || id === 'chaos') return S.rates[id];
-  const p = await market(id, force), f = [...p].sort((a, b) => (b.quote === '神聖石') - (a.quote === '神聖石') || b.vol - a.vol)[0]; if (!f) return S.rates[id] || null;
-  const v = f.now * ({ 神聖石: 1, 崇高石: S.rates.exalted, 混沌石: S.rates.chaos }[f.quote] || NaN); if (v > 0) S.rates[id] = v; return v || null;
+  const p = await market(id, force), f = [...p].sort((a, b) => b.vol * b.now * qr(b) - a.vol * a.now * qr(a) || b.vol - a.vol)[0]; // 用成交總值最大的那種買賣，最準
+  if (!f) return S.rates[id] || null;
+  const v = f.now * qr(f); if (v > 0) S.rates[id] = v; return v || null;
 }
 const pub = () => ({ leagues: S.leagues, league: S.league, live: S.live, ex: Math.round(1 / S.rates.exalted), chaos: +(1 / S.rates.chaos).toFixed(1), rates: { chaos: S.rates.chaos, exalted: S.rates.exalted }, slots: S.slots, last: S.last, cats: S.cats, opt: opt(), ver: VER });
 function fail(e) { return { error: e.message || String(e), verify: !!e.verify }; }
 
 ipcMain.handle('init', async (_, f) => { try { await init(f); return pub(); } catch (e) { return fail(e); } });
-ipcMain.handle('league', (_, l) => { if (S && S.leagues.includes(l)) { S.league = l; ofs.clear(); save('settings.json', { ...(load('settings.json') || {}), league: l }); } });
+ipcMain.handle('league', (_, l) => { if (S && S.leagues.includes(l)) { S.league = l; ofs.clear(); mk.clear(); refresh(); save('settings.json', { ...(load('settings.json') || {}), league: l }); } });
 const viewOf = it => { const v = { name: it.name, base: it.base, rarity: it.rarity, cat: it.cat, ilvl: it.ilvl, corrupted: it.corrupted, unknown: it.unknown, work: it.work, mods: it.mods.map(m => ({ text: m.text, src: m.src, type: m.type, on: m.on })) };
   if (it.ask) v.ask = { ...it.ask, name: S.names[it.ask.cur] || it.ask.cur, div: S.rates[it.ask.cur] ? it.ask.amount * S.rates[it.ask.cur] : null }; return v; };
 const setOff = (it, off) => { if (Array.isArray(off)) it.mods.forEach((m, i) => { m.on = !off.includes(i); }); };
@@ -93,6 +111,12 @@ ipcMain.handle('query', async (_, raw, off, fresh) => {
 // 勾選改變時：先用手上已有的掛單立刻重排，不連網路
 ipcMain.handle('rerank', (_, off) => { if (!last || !S) return null; job++; setOff(last.it, off); const p = pub(); delete p.cats; return { item: viewOf(last.it), ...Engine.rank(last.it, [...last.pool.values()], ctxOf(job)), steps: last.steps || [], url: last.url, ...p }; });
 ipcMain.handle('div', async (_, id) => { try { await init(); if (!S.names[id]) return null; return await toDiv(id); } catch { return null; } });
+ipcMain.handle('worth', async (_, id) => { try { await init(); if (!S.names[id]) return null; const v = await toDiv(id); if (!v) return null; const p = id === 'divine' ? [] : await market(id); return { v, vol: id === 'divine' ? 1e9 : p.reduce((t, x) => t + (+x.vol || 0), 0) }; } catch { return null; } });
+// 技能寶石不能在通貨交易所買賣，改看市集：同等級、沒汙染、沒品質的最便宜 10 件，每個賣家只算一次，取中間值
+const ga = new Map(); ipcMain.handle('gemask', async (_, name, lv) => { try { await init(); if (!S.bases.includes(name)) return null; const k = S.league + name + (lv || ''), c = ga.get(k); if (c && Date.now() - c.at < 18e5) return c.r; const lg = S.league, dead = () => { if (lg !== S.league) throw new Error('stale'); }, no = () => {};
+  const j = await tsearch({ query: { status: { option: 'securable' }, type: name, stats: [], filters: { type_filters: { filters: { category: { option: 'gem' }, quality: { max: 0 } } }, misc_filters: { filters: { corrupted: { option: 'false' }, ...(lv ? { gem_level: { min: +lv, max: +lv } } : {}) } } } }, sort: { price: 'asc' } }, dead, no); let r = null;
+  if (j.result && j.result.length) { const f = await tfetch(j.result.slice(0, 10), j.id, dead, no), by = new Map(); for (const x of f.result || []) { const p = x && x.listing && x.listing.price, v = p && S.rates[p.currency] ? p.amount * S.rates[p.currency] : 0, a = x && x.listing && x.listing.account.name; if (v && !by.has(a)) by.set(a, v); } const l = [...by.values()].sort((a, b) => a - b); if (l.length) r = { v: l[l.length >> 1], vol: j.total, ask: 1 }; }
+  ga.set(k, { at: Date.now(), r }); return r; } catch { return null; } });
 ipcMain.handle('shortcut', () => { try { return process.platform === 'win32' && shell.writeShortcutLink(path.join(app.getPath('desktop'), '我愛撿破爛.lnk'), { target: process.execPath, cwd: path.dirname(process.execPath), description: '我愛撿破爛', icon: process.execPath, iconIndex: 0 }); } catch { return false; } });
 ipcMain.handle('marks', (_, m) => { // 記號只存在自己電腦
   if (m && typeof m === 'object') save('marks.json', { names: m.names || {}, list: (Array.isArray(m.list) ? m.list : []).slice(0, 300) }); return load('marks.json') || { names: {}, list: [] }; });
@@ -126,7 +150,7 @@ ipcMain.handle('currency', async (_, id, force) => { try { await init(); if (!S.
   return { id, name: S.names[id], down: !mk.has(id), pairs: pairs.map(p => ({ ...p, hours: p.hours.slice(-24) })).sort((a, b) => b.vol - a.vol), offers: c && Date.now() - c.at < 3e5 && !(force && Date.now() - c.at > 2e4) ? c : null, rates: { chaos: S.rates.chaos, exalted: S.rates.exalted } }; } catch (e) { return fail(e); } });
 const ofs = new Map(); let ofJob = 0, ofBlock = 0;
 ipcMain.handle('offers', async (_, id) => { const my = ++ofJob, dead = () => { if (my !== ofJob) throw Object.assign(new Error('stale'), { stale: true }); }, wait = s => { dead(); say('offwait', { id, s }); };
-  try { await init(); if (!S.names[id]) return { list: [], at: Date.now() };
+  try { await init(); if (!S.names[id]) return { list: [], at: Date.now() }; if (id.startsWith('lin-')) return { list: [], err: '血脈寶石只能在遊戲內的通貨交易所買賣，市集沒有掛單。' };
     for (let n = 0; n < 3; n++) {
       while (Date.now() < ofBlock) { wait(Math.ceil((ofBlock - Date.now()) / 1000)); await new Promise(r => setTimeout(r, 1000)); } dead();
       try { const list = await Engine.listings(id, { transport: (u, o) => { dead(); return http(u, { ...o, raw429: true }); }, league: S.league, rates: S.rates, names: S.names, wait }); const c = { list, at: Date.now() }; ofs.set(id, c); return my === ofJob ? c : { stale: true }; }
@@ -189,6 +213,37 @@ ipcMain.handle('open', (_, u) => { if (/^https:\/\/pathofexile\.tw\/trade2\//.te
 ipcMain.handle('verify', () => { const w = new BrowserWindow({ width: 1000, height: 760, title: '台服市集', autoHideMenuBar: true, webPreferences: { sandbox: true } }); w.loadURL(`${HOST}/trade2/search/poe2`); });
 ipcMain.handle('collapse', (_, v) => setCollapsed(v)); ipcMain.handle('quit', () => app.quit());
 
+/* ---- 探險獎勵：按一次 F10 看一次畫面，圖只在記憶體裡，讀完就丟；價格用一個滑鼠點得穿的透明小窗標在清單旁邊 ---- */
+let ov = null, ovD = null, ovT = null, ovW = null, ovBusy = false;
+const OVH = `<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{overflow:hidden;font-family:"Microsoft JhengHei UI","Noto Sans CJK TC",sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none}.l{position:absolute;display:flex;align-items:center;gap:.45em;white-space:nowrap;transform:translateY(-50%);padding:0 .75em;height:1.8em;border-radius:.9em;background:#1a2420f7;border:1.5px solid #35593f;color:#ece8de;font-weight:700}.hi{color:#8fe6a6}.mid{color:#ffe08a}.n,.w{color:#a9b3bd;font-weight:400;border-color:#343c45;background:#14171bf0}.best{background:#28c45a;color:#06250f;border-color:#8fe6a6;padding-left:.35em}.best i{font-style:normal;font-size:.78em;background:#06250f;color:#8fe6a6;border-radius:.8em;padding:.15em .6em}.f{position:absolute;border:3px solid #28c45a;border-radius:8px}.c{height:100%;display:flex;align-items:center;justify-content:center}.l small{font-size:.8em;font-weight:400;color:#c6ccc6}.m{display:flex;align-items:center;gap:.5em;white-space:nowrap;padding:.35em 1em .35em .4em;border-radius:1.4em;background:#1a2420f7;border:1.5px solid #3f9a5a;color:#ece8de;font-weight:600}.m img{height:1.7em}</style><body></body>`;
+let face = null; const faceSrc = () => face ??= (() => { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'face.png')).toString('base64'); } catch { return ''; } })();
+function ovHide() { clearTimeout(ovT); clearInterval(ovW); if (ov && !ov.isDestroyed()) ov.destroy(); ov = null; }
+/* 官方規定按一次鍵只能看一次畫面，所以不能盯著清單有沒有關。改看滑鼠：碰到清單右上的關閉鈕就收，離開清單 3 秒也收 */
+const ZONE = { list: { x: [0, 1000], y: [40, 1045], c: [743, 70], w: 1080 }, well: { x: [440, 1660], y: [200, 1060], c: [996, 296], w: 1660 } };
+function ovWatch(k, z) { clearInterval(ovW); const b = ovD.bounds; let was = 0, t = Date.now(), last = '';
+  ovW = setInterval(() => { const c = screen.getCursorScreenPoint(), x = (c.x - b.x) / k, y = (c.y - b.y) / k, now = Date.now(), pos = x + ',' + y, inside = x >= z.x[0] && x < z.x[1] && y >= z.y[0] && y < z.y[1];
+    if (Math.hypot(x - z.c[0], y - z.c[1]) < 30) return ovHide(); if (ov && ov.wait) { t = now; if (was) was = now; last = pos; return; } if (inside) was = now; if (pos !== last) { last = pos; if (inside) t = now; } if (inside ? now - t > 12000 : was ? now - was > 3000 : now - t > 9000) ovHide(); }, 100); }
+async function ovShow(p) {
+  if (!ovD || p.up && !(ov && !ov.isDestroyed())) return; const b = ovD.bounds, k = b.height / 1440, msg = !!p.msg, kind = msg ? 'msg' : p.well ? 'well' : 'list', z = ZONE[kind], W = Math.min(b.width, Math.round((msg ? 1000 : z.w) * k)), H = Math.round((msg ? 110 : 1060) * k);
+  if (ov && !ov.isDestroyed() && ov.kind !== kind) ovHide();
+  if (!ov || ov.isDestroyed()) { const w = ov = new BrowserWindow({ x: msg ? b.x + Math.round((b.width - W) / 2) : b.x, y: msg ? b.y + Math.round((b.height - H) / 2) : b.y, width: W, height: H, frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    w.kind = kind; w.setIgnoreMouseEvents(true); w.setAlwaysOnTop(true, 'screen-saver'); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(OVH)); if (ov !== w || w.isDestroyed()) return; w.showInactive(); if (!msg) ovWatch(k, z); }
+  ov.wait = !!p.wait;
+  const n = v => Math.round(v * k * 10) / 10, esc = s => String(s).slice(0, 60).replace(/[<>&"]/g, '');
+  const html = msg ? `<div class="c"><div class="m" style="font-size:${n(26)}px"><img src="${faceSrc()}">${esc(p.msg)}</div></div>` : p.rows.slice(0, 40).map(x => `${x.best ? `<div class="f" style="left:${n(64)}px;width:${n(664)}px;top:${n(x.y - 27)}px;height:${n(54)}px"></div>` : ''}<div class="l ${/^(hi|mid|lo|n|w)$/.test(x.c) ? x.c : ''}${x.best ? ' best' : ''}" style="left:${n(p.well ? 1200 : 796)}px;top:${n(x.y)}px;font-size:${n(22)}px">${x.best ? '<i>最值</i>' : ''}${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ''}</div>`).join('');
+  await ov.webContents.executeJavaScript(`document.body.innerHTML=${JSON.stringify(html)};0`).catch(() => {}); clearTimeout(ovT); if (msg) ovT = setTimeout(ovHide, 2500);
+}
+let ovQ = Promise.resolve(); ipcMain.handle('scanshow', (_, p) => { ovQ = ovQ.then(() => p ? ovShow(p) : ovHide()).catch(() => {}); return ovQ; });
+async function scan() {
+  if (ovBusy) return; ovBusy = true; const shown = !!ov;
+  try { ovD = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); const f = ovD.scaleFactor, sz = { width: Math.round(ovD.size.width * f), height: Math.round(ovD.size.height * f) }; let img;
+    const mine = !collapsed && win.isVisible() && win.getBounds().x < ovD.bounds.x + ovD.bounds.height * 1.16 ? win.getOpacity() : 0; // 自己的視窗擋到清單就先透明一下
+    if (ov && !ov.isDestroyed()) ov.setOpacity(0); if (mine) win.setOpacity(0); if (shown || mine) await sleep(90);
+    try { if (process.env.PRICE_SHOT) img = nativeImage.createFromPath(process.env.PRICE_SHOT); else { const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: sz }); const s = l.find(x => x.display_id === String(ovD.id)) || l[0]; img = s && s.thumbnail; } } finally { if (mine) win.setOpacity(mine); if (ov && !ov.isDestroyed()) ov.setOpacity(1); }
+    if (!img || img.isEmpty()) { await ovShow({ msg: '抓不到畫面，遊戲請用「無邊框視窗」' }); return; }
+    const a = img.getSize(), c = img.crop({ x: 0, y: 0, width: Math.min(a.width, Math.round(a.height * .87)), height: a.height }), g = c.getSize(); say('scan', { w: g.width, h: g.height, buf: c.toBitmap(), shown });
+  } catch { await ovShow({ msg: '抓不到畫面，再按一次 F10' }); } finally { ovBusy = false; }
+}
 const big = a => ({ width: Math.min(BIG.width, a.width), height: Math.min(BIG.height, a.height) }); // 固定大小，螢幕太小才縮
 function setCollapsed(v) {
   if (v === collapsed) return; collapsed = v; const b = win.getBounds();
@@ -207,7 +262,7 @@ function create() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.setAlwaysOnTop(true, 'screen-saver'); win.loadFile('index.html'); win.once('ready-to-show', () => win.showInactive());
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('close', () => { const st2 = load('settings.json') || {}; st2.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st2); });
+  win.on('close', () => { ovHide(); const st2 = load('settings.json') || {}; st2.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st2); });
 }
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -216,9 +271,10 @@ else {
     create();
     const k1 = globalShortcut.register('F8', () => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); });
     const k2 = globalShortcut.register('F9', () => setCollapsed(!collapsed));
+    const k3 = globalShortcut.register('F10', scan); if (process.env.PRICE_SHOT) global.__scan = scan;
     let told = VER; setInterval(() => { const v = diskVer(); if (v !== told) { told = v; if (v !== VER) say('newver', v); } }, 4000);
     const look = () => checkOnline().then(o => o && say('newver', o.version, o.notes)).catch(() => {}); setTimeout(look, process.env.PRICE_FEED ? 800 : 6000); setInterval(look, 3 * 36e5);
-    win.webContents.once('did-finish-load', () => say('keys', { k1, k2 }));
+    win.webContents.once('did-finish-load', () => say('keys', { k1, k2, k3 }));
   });
   app.on('window-all-closed', () => app.quit()); app.on('will-quit', () => globalShortcut.unregisterAll());
 }

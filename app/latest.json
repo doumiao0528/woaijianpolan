@@ -1,15 +1,15 @@
 {
- "version": "1.8.6",
- "notes": "碑牌排行改成照價格排、可切換照增幅排；熱度可以自己按更新",
+ "version": "1.10.0",
+ "notes": "F10 標出探險獎勵價格和靈魂之井階級；價格改用官方成交資料；新增血脈寶石",
  "files": {
-  "core.js": "a1c5f3cb990369f8e84d8dd34573906021eb8011133166843f97703eaef71d65",
+  "core.js": "de5503d8981513db6e4b91b7b7a0712282ee21b100a282ff596c6a7a93295afc",
   "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
-  "main.js": "59dbd923bb4eac22e422d9b9830266ac11b6d79ebfde2307efbb68cc2a537f12",
-  "preload.js": "a0af77984d60e5c6085db58509e114356d3e2ee437b374000e7d00bc501d4734",
-  "ui.js": "dab44be1d4337df126518ec4dc224b68aba477a37f0b4b2aa1b109b22aea2bfa",
-  "index.html": "832af18aa47c2c33d7275832492b2f63d99d7335eb4fbf3c5cc92257d77d290d",
+  "main.js": "53ab79f1d3161757aa72367766fc4bcb3fd13253969f13e1a20aa7ab5083547c",
+  "preload.js": "7dda6c26d8a586677a62f06a8554c5c04c8dfb334723fd9b7dc2d29f6d5404bf",
+  "ui.js": "35fadc0c361187ce00009f947213d0af5ab1c09a6c0ba1b02a79a669fa1c8816",
+  "index.html": "06ed4ede937dbacb1dbf0269e59ae6b79dc433e9c50a4edce52fafd531b6e844",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "ae25fdb0c5549c888620e705ba26dfc5fdf9f5aa43a8eab095b4aab55b352d2f"
+  "package.json": "bf6060ed5db21f1702ee6ebe35ca80e280770b4eb72bbb6db2088bc7957a2d4e"
  }
 }
