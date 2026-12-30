@@ -185,8 +185,8 @@ const badOf = (m, w) => m.k.filter(k => k === 'all' || w.has(k));
 function drawA(top) {
   if (!AT) return; const w = weakOf(), names = Object.keys(AT.m); $('an').textContent = w.size;
   $('al').innerHTML = names.map(t => { const f = aw && av === 1 ? fitL(aw.fit[t]) : null; return `<button data-t="${t}" aria-pressed="${t === am && av !== 2}"><b>${t}</b>${f ? `<span class="${f[0]}">${f[1]}</span>` : ''}</button>`; }).join(''); $('al').querySelectorAll('button').forEach(b => b.onclick = () => { am = b.dataset.t; av = 0; drawA(true); rise($('ab'), 0, 8); });
-  $('ag').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === av)); const box = $('ab'), y = top ? 0 : box.scrollTop; box.innerHTML = av === 0 ? am === '探險' ? xHead() + (xs ? xs === 1 ? xIsl() : xSea() : aHow(w)) : aHow(w) : av === 1 ? aWay(w) : aWeak(w); box.scrollTop = y;
-  if (av === 0 && am === '探險') xBind(box); box.querySelectorAll('[data-u]').forEach(b => b.onclick = () => api.open(b.dataset.u)); box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const [t, h] = b.dataset.go.split('|'); toTab(t, h ? h.split(',') : []); });
+  $('ag').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === av)); const box = $('ab'), y = top ? 0 : box.scrollTop; box.innerHTML = av === 0 ? XT[am] ? xHead() + (xs() ? XT[am][xs()][1]() : aHow(w)) : aHow(w) : av === 1 ? aWay(w) : aWeak(w); box.scrollTop = y;
+  if (av === 0 && XT[am]) xBind(box); box.querySelectorAll('[data-u]').forEach(b => b.onclick = () => api.open(b.dataset.u)); box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const [t, h] = b.dataset.go.split('|'); toTab(t, h ? h.split(',') : []); });
   box.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => { const s = weakOf(), k = b.dataset.w; s.has(k) ? s.delete(k) : s.add(k); opt.weak = [...s].join(','); drawA(); const n = $('ab').querySelector(`[data-w="${k}"]`); if (n) n.focus({ preventScroll: true }); opt = await api.opt({ weak: opt.weak }); }); box.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { av = +b.dataset.av; drawA(true); });
 }
 $('ag').querySelectorAll('button').forEach(b => b.onclick = () => { av = +b.dataset.v; drawA(true); rise($('ab'), 0, 8); });
@@ -200,8 +200,9 @@ function aHow(w) { const m = AT.m[am], ks = Object.entries(m.w).sort((a, b) => b
 <section><h3>不要這樣搭</h3><ul class="nol">${m.no.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>
 <section><h3>你要避開的換界石詞綴</h3>${w.size ? '' : '<p>每個人怕的詞綴不一樣，先勾自己的弱點，這裡就會列出來。</p>'}${w.size ? `<div class="dg">${avoid.map(x => `<span>${esc(x[0])}</span>`).join('')}</div>` : ''}<button class="s" data-av="2" style="margin-top:8px">${w.size ? '改我的弱點' : '勾選我的弱點'}</button></section>${srcHTML([...m.src, ...(m.src.includes('cp') ? [] : ['cp']), 'dw'])}`; }
 // 探險的子頁：島嶼傳言、海上打法
-let xs = 0, xq = '', xg = ''; const xP = new Map(), XL = [['', '看需求'], ['', '普通'], ['mid', '不錯'], ['hi', '先打']], xNote = t => `<div class="xn"><i>0.5.5 筆記</i>${esc(t)}</div>`;
-const xHead = () => `<div class="sgt" role="group" aria-label="探險分頁">${['搭配', '島嶼傳言', '海上打法'].map((t, i) => `<button data-xs="${i}" aria-pressed="${i === xs}">${t}</button>`).join('')}</div>`;
+const XT = { 探險: [['搭配'], ['島嶼傳言', () => xIsl()], ['海上打法', () => xSea()]], 神廟: [['搭配'], ['四步打法', () => tpHow()], ['房間升階', () => tpRoom()]] }, XS = {}, xs = () => XS[am] || 0;
+let xq = '', xg = ''; const xP = new Map(), XL = [['', '看需求'], ['', '普通'], ['mid', '不錯'], ['hi', '先打']], xNote = t => `<div class="xn"><i>0.5.5 筆記</i>${esc(t)}</div>`;
+const xHead = () => `<div class="sgt" role="group" aria-label="${am}分頁">${XT[am].map(([t], i) => `<button data-xs="${i}" aria-pressed="${i === xs()}">${t}</button>`).join('')}</div>${am === '神廟' ? '<section class="tpo"><div><b>神廟規劃</b><p>截一張主控台的圖，它會算出每張卡放哪裡、哪條路先鋪。</p></div><button class="p" id="tpo">打開</button></section>' : ''}`;
 const xPr = id => { const p = xP.get(id); return `<span class="xp${p && p.t === '沒有成交' ? ' no' : ''}" data-xp="${id}">${p ? p.t : '…'}</span>`; };
 function xIsl() { const X = AT.x; return `<div class="xf"><input id="xq" placeholder="打傳言或島名，例如：遺跡" aria-label="找島嶼" value="${esc(xq)}"><div>${['', ...X.isl.map(g => g[0])].map(g => `<button data-xg="${g}" aria-pressed="${g === xg}">${g || '全部'}</button>`).join('')}</div></div>
 ${X.isl.map(([g, d, l]) => `<section class="xg" data-g="${g}"><h3>${g}<span>${l.length} 座</span></h3><p class="sub">${esc(d)}</p>${l.map(([a, b, v, t, ids, n]) => `<div class="xi" data-k="${esc(a + b + t)}"><div class="xt"><b>${esc(a)}</b><span>${esc(b)}</span><em class="${XL[v][0]}">${XL[v][1]}</em></div><p>${esc(t)}</p>${ids.length ? `<ul>${ids.map(i => `<li><span>${esc(nm(i))}</span>${xPr(i)}</li>`).join('')}</ul>` : ''}${n ? xNote(n) : ''}</div>`).join('')}</section>`).join('')}<div class="empty" id="xe" hidden>沒有符合的島，換個字試試</div>
@@ -216,11 +217,20 @@ function xSea() { const X = AT.x, ul = l => `<ul class="okl">${l.map(x => `<li>$
 <section><h3>解鎖遺物配方</h3>${ul(X.open)}${xNote('任務流程照 0.5.5，1.0 還沒查證')}</section>${srcHTML(X.src[1])}`; }
 function xFil() { const q = xq.trim().replace(/[…。！\s]/g, ''); let n = 0; document.querySelectorAll('#ab .xg').forEach(g => { let c = 0; const on = !xg || g.dataset.g === xg; g.querySelectorAll('.xi').forEach(r => { const y = on && (!q || r.dataset.k.replace(/[…。！\s]/g, '').includes(q)); r.hidden = !y; if (y) c++; }); g.hidden = !c; n += c; }); $('xe').hidden = !!n; document.querySelectorAll('#ab [data-xg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.xg === xg)); }
 function xBind(box) {
-  box.querySelectorAll('[data-xs]').forEach(b => b.onclick = () => { xs = +b.dataset.xs; drawA(true); const n = $('ab').querySelector(`[data-xs="${xs}"]`); if (n) n.focus({ preventScroll: true }); });
+  box.querySelectorAll('[data-xs]').forEach(b => b.onclick = () => { XS[am] = +b.dataset.xs; drawA(true); const n = $('ab').querySelector(`[data-xs="${xs()}"]`); if (n) n.focus({ preventScroll: true }); });
   box.querySelectorAll('[data-xc]').forEach(b => b.onclick = async () => { await api.copy(b.dataset.xc); toast('複製好了，貼到倉庫搜尋欄'); });
-  if (xs !== 1) return; const top = () => { const y = box.querySelector('.sgt').offsetHeight + 12; if (box.scrollTop > y) box.scrollTop = y; }; $('xq').oninput = e => { xq = e.target.value; xFil(); top(); }; box.querySelectorAll('[data-xg]').forEach(b => b.onclick = () => { xg = b.dataset.xg; xFil(); top(); }); xFil();
+  if ($('tpo')) $('tpo').onclick = async () => { const b = $('tpo'); b.disabled = true; const ok = await api.temple(); b.disabled = false; if (!ok) toast('神廟規劃打不開，重開程式再試一次'); }; xLive(box); if (!$('xq')) return; const top = () => { const y = box.querySelector('.sgt').offsetHeight + 12; if (box.scrollTop > y) box.scrollTop = y; }; $('xq').oninput = e => { xq = e.target.value; xFil(); top(); }; box.querySelectorAll('[data-xg]').forEach(b => b.onclick = () => { xg = b.dataset.xg; xFil(); top(); }); xFil();
+}
+function xLive(box) {
   for (const i of new Set([...box.querySelectorAll('[data-xp]')].map(e => e.dataset.xp))) { const p = xP.get(i); if (p && Date.now() - p.at < 6e5) continue; xP.set(i, { at: Date.now(), t: p ? p.t : '…' }); api.worth(i).then(v => { const t = !v ? '沒有成交' : money(v.v) + (v.vol < 15 ? '・少交易' : ''); xP.set(i, { at: v ? Date.now() : Date.now() - 54e4, t }); document.querySelectorAll(`#ab [data-xp="${i}"]`).forEach(e => { e.textContent = t; e.classList.toggle('no', !v); }); }); }
 }
+// 神廟的子頁
+function tpHow() { const T = AT.t; return `${T.step.map(([n, l], i) => `<section><h3>${i + 1}. ${n}</h3><ul class="okl">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}
+<section class="xi"><ul><li><span>${esc(nm(T.gem[0]))}</span>${xPr(T.gem[0])}</li></ul><p class="sub">${esc(T.gem[1])}</p></section>
+<section><h3>聖徽怎麼用</h3><div class="tpm">${T.med.map(([n, a, b]) => `<b>${n}</b><span>${esc(a)}<small>${esc(b)}</small></span>`).join('')}</div><p class="sub" style="margin-top:8px">${esc(T.medx)}</p></section>
+<section><h3>神廟天賦照這個順序點</h3><ol class="xo">${T.tree.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="sub" style="margin-top:5px">${esc(T.treex)}</p></section>${srcHTML(T.src[0])}`; }
+function tpRoom() { const T = AT.t; return `<section><p>升到 3 階才有好東西。遊戲裡看房間時按住 Alt，也會提示旁邊該放什麼。</p></section><section class="xg">${T.room.map(([n, k, a, g, ids, v]) => `<div class="xi"><div class="xt"><b>${esc(n)}</b><span>${esc(k)}</span><em class="${XL[v][0]}">${['看需求', '輔助', '不錯', '先蓋'][v]}</em></div><p class="tpl"><i>旁邊放</i>${esc(a)}</p><p class="tpl"><i>3 階</i>${esc(g)}</p>${ids.length ? `<ul>${ids.map(i => `<li><span>${esc(nm(i))}</span>${xPr(i)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</section>
+<p class="sub">「先蓋」這類標記是照台服價格和房間會不會塌排的，屬於我的判斷。價格是官方 24 小時成交價。同種房間從第四間開始，加成會變少。</p>${srcHTML(T.src[1])}`; }
 function aWay(w) { const r = aw; if (!r) return `<div class="empty">在遊戲裡指著換界石，按 <kbd>Ctrl＋C</kbd>，再按 <kbd>F8</kbd><br>這裡會告訴你它適合打什麼、哪條詞綴對你危險</div>`;
   const rank = Object.entries(r.fit).sort((a, b) => b[1] - a[1]), good = rank.filter(x => x[1] >= .65).slice(0, 3), bad = r.mods.filter(m => badOf(m, w).length), v = k => AT.ref[k];
   const say = good.length ? `適合打${good.map(x => x[0]).join('、')}` : rank[0][1] >= .38 ? `普通，勉強打${rank.slice(0, 2).map(x => x[0]).join('、')}` : '加成偏低，當過路圖用';
@@ -418,6 +428,7 @@ api.on('scan', async p => { if (rBusy) return; rBusy = true; const my = ++rJob;
 
 /* ---- 更新內容：每次發新版在最上面加一段。n 新增、b 改善或修正、t 提醒 ---- */
 const NEWS = [
+  ['1.13.0', [['n', '輿圖判斷的「神廟」可以打開「神廟規劃」：按 Ctrl＋Alt＋F8 截圖，它會算出每張卡放哪裡（原作：巴哈姆特 小韋）'], ['n', '神廟多了「四步打法」和「房間升階」，附即時行情']]],
   ['1.12.0', [['n', '輿圖判斷的「探險」多了「島嶼傳言」：20 座島值不值得去，頭目寶石附即時行情'], ['n', '「海上打法」：先炸什麼、哪個符文先傳，還有可以直接複製的倉庫搜尋字串']]],
   ['1.11.0', [['n', '新頁籤「輿圖判斷」：每種機制該配什麼換界石和碑牌，附資料來源'], ['n', '複製換界石按 F8，看它適合打什麼、哪條詞綴對你危險（先勾自己的弱點）'], ['n', '通貨行情多了「漲跌排行」'], ['n', '查通貨時，會告訴你收哪種通貨最划算'], ['n', '「我的記號」可以查裝備還在不在、有沒有改價']]],
   ['1.10.1', [['n', '更新完會跳出這張卡，告訴你改了什麼；設定裡可以再看一次']]],

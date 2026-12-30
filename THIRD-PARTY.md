@@ -4,6 +4,8 @@
 
 畫面辨識用的字型是 Noto Sans CJK TC 的子集，採 SIL Open Font License 1.1（https://openfontlicense.org）。
 
+「神廟規劃」改自巴哈姆特 小韋（q85625）的「瓦爾路書 1.5.1」，其計算核心來自 Temple Solver（https://github.com/HonorCodes/a-temple-solver）。採 MPL-2.0 授權，修改後的完整原始碼、修改說明與條款全文都在本空間的 temple 資料夾。遊戲圖示版權屬於 Grinding Gear Games。
+
 ---
 
 MIT License

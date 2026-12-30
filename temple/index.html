@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><script src="init.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>瓦爾路書 v1.5.1 · 阿茲里的神廟</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="importer.css"><link rel="stylesheet" href="ledger.css"><link rel="icon" href="mark.svg"></head>
+<body><header><div class="wrap bar"><img src="mark.svg" width="44" alt=""><div class="brand">瓦爾路書<small>v1.5.1　/　我愛撿破爛 內建版</small></div>
+<nav><button data-tab="build" class="sel">建造規劃</button><button data-tab="profits">收益紀錄</button><button data-tab="totals">我的統計</button><button data-tab="guide">速刷手冊</button></nav><div class="byline" aria-label="桌面版作者與回饋">
+  <div>巴哈姆特 <strong>小韋</strong> <span>q85625</span> 原創分享</div>
+  <small>有任何疑問，歡迎到巴哈姆特原文回覆。</small>
+</div></div></header>
+<main class="wrap">
+<section id="build">
+<div class="row top"><div class="group" id="modes"></div><div class="group"><button id="undo" title="復原上一次修改">↶ 復原</button><button id="sample">試用範例</button><button id="new">新盤</button><button id="more">存檔 ▾</button></div></div>
+<div id="round"></div><input id="rewardFile" type="file" hidden accept="image/*">
+<div class="grid">
+<aside class="panel opts"><h2><em>01</em> 放進截圖</h2>
+<div id="drop"><button id="upload" class="accent">＋ 載入遊戲截圖</button>
+<p>遊戲中按 <kbd>Ctrl Alt F8</kbd><br>圖會自己進來，也能貼上或拖曳</p></div><input id="shot" type="file" hidden accept="image/*">
+<div id="form"></div></aside>
+<section class="panel map"><div class="row"><h2><em>02</em> <span id="source"></span></h2><button id="toggle" disabled>查看原盤</button></div>
+<div id="globalMedals"></div><svg id="board"  viewBox="0 0 816 676" role="group" aria-label="神廟九乘九建造棋盤"></svg>
+<div class="badgeLegend"><span><b>➘</b> 順路打，可能掉聖徽</span><span><i></i> 這格用聖徽</span><span><i class="opt"></i> 可用可不用</span><span>🔒 已保護</span></div><div id="hint"></div><div class="key"><span>◆ 原本的房間</span><span>◆ 這趟要放</span><span>◆ 要走的路</span><span>◆ 要你確認</span></div></section>
+<aside class="panel results"><h2><em>03</em> 這趟怎麼走</h2><div id="action"></div><div id="output"></div></aside>
+</div><div id="notice" role="status"></div>
+</section>
+<section id="profits" hidden></section>
+<section id="totals" hidden></section><section id="guide" hidden></section>
+<footer>非官方 POE 2 工具　·　工具版本 v1.5.1　·　規劃與辨識核心 HonorCodes / Temple Solver　·　房間要自己在遊戲放</footer>
+</main>
+<dialog id="edit"></dialog><input id="backup" hidden type="file" accept=".json">
+<script type="module" src="app.js"></script></body></html>

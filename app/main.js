@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, net, shell, screen, desktopCapturer, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, net, shell, screen, desktopCapturer, nativeImage, protocol, session } = require('electron');
+protocol.registerSchemesAsPrivileged([{ scheme: 'temple', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 const fs = require('fs'), path = require('path');
 const Core = require('./core.js'), Engine = require('./engine.js');
 const MOCK = process.env.PRICE_MOCK ? require(process.env.PRICE_MOCK) : null;
@@ -251,6 +252,26 @@ async function scan() {
     const a = img.getSize(), c = img.crop({ x: 0, y: 0, width: Math.min(a.width, Math.round(a.height * .87)), height: a.height }), g = c.getSize(); say('scan', { w: g.width, h: g.height, buf: c.toBitmap(), shown });
   } catch { await ovShow({ msg: '抓不到畫面，再按一次 F10' }); } finally { ovBusy = false; }
 }
+// 神廟規劃：獨立視窗，內容都在程式裡，整個視窗禁止連網。截圖要自己按 Ctrl+Alt+F8，按一次截一張
+let tw = null, tBusy = false; const TKEY = 'Control+Alt+F8', TM = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', webp: 'image/webp' };
+let tSes = null; function tSession() { if (tSes) return tSes; const s = session.fromPartition('persist:temple'), F = JSON.parse(require('zlib').brotliDecompressSync(Buffer.from(Engine.TEMPLE, 'base64')).toString('utf8'));
+  s.protocol.handle('temple', q => { const n = decodeURIComponent(new URL(q.url).pathname).slice(1) || 'index.html', x = Object.hasOwn(F, n) ? F[n] : null, t = n.split('.').pop(); return x === null ? new Response('', { status: 404 }) : new Response(t === 'webp' ? Buffer.from(x, 'base64') : x, { headers: { 'Content-Type': TM[t] + (t === 'webp' ? '' : '; charset=utf-8') } }); });
+  s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(temple|blob|data|devtools):/.test(d.url) })); s.setPermissionRequestHandler((_, k, cb) => cb(false)); return tSes = s; }
+ipcMain.handle('temple', () => { try {
+  if (tw && !tw.isDestroyed()) { if (tw.isMinimized()) tw.restore(); tw.show(); setCollapsed(true); return true; }
+  const a = screen.getDisplayMatching(win.getBounds()).workArea, w = Math.min(1500, Math.round(a.width * .94)), h = Math.min(980, Math.round(a.height * .94)), ses = tSession();
+  tw = new BrowserWindow({ width: w, height: h, x: a.x + ((a.width - w) >> 1), y: a.y + ((a.height - h) >> 1), minWidth: 760, minHeight: 520, title: '神廟規劃', icon: path.join(__dirname, 'icon.ico'), autoHideMenuBar: true, backgroundColor: '#091216', show: false, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const me = tw, k = globalShortcut.register(TKEY, tShot); me.removeMenu(); me.webContents.on('will-navigate', e => e.preventDefault()); me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  me.once('ready-to-show', () => { me.show(); setCollapsed(true); }); me.on('closed', () => { if (k) globalShortcut.unregister(TKEY); tw = null; if (win && !win.isDestroyed()) setCollapsed(false); }); me.loadURL('temple://app/index.html' + (k ? '' : '#manual')); return true;
+} catch (e) { return false; } });
+async function tShot() {
+  if (tBusy || !tw || tw.isDestroyed()) return; tBusy = true;
+  try { const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), f = d.scaleFactor, o = win.isVisible() ? win.getOpacity() : 0; let img; ovHide();
+    if (o) { win.setOpacity(0); await sleep(90); } try { if (process.env.PRICE_SHOT) img = nativeImage.createFromPath(process.env.PRICE_SHOT); else { const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * f), height: Math.round(d.size.height * f) } }), s = l.find(x => x.display_id === String(d.id)) || l[0]; img = s && s.thumbnail; } } finally { if (o) win.setOpacity(o); }
+    if (!img || img.isEmpty() || !tw || tw.isDestroyed()) return; if (tw.isMinimized()) tw.restore(); tw.show(); tw.moveTop(); tw.focus();
+    await tw.webContents.executeJavaScript(`(async () => { const m = document.querySelector('dialog[open]'); if (m && !m.onpaste) { const x = m.querySelector('[data-back]'); x ? x.click() : m.close(); await new Promise(r => setTimeout(r, 80)); } const t = document.querySelector('[data-tab="build"]'); if (document.getElementById('build').hidden) t.click(); const u = Uint8Array.from(atob('${img.toPNG().toString('base64')}'), c => c.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([u], 'temple.png', { type: 'image/png' })); (document.querySelector('dialog[open]') || document).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`);
+  } catch {} finally { tBusy = false; }
+}
 const big = a => ({ width: Math.min(BIG.width, a.width), height: Math.min(BIG.height, a.height) }); // 固定大小，螢幕太小才縮
 function setCollapsed(v) {
   if (v === collapsed) return; collapsed = v; const b = win.getBounds();
@@ -269,7 +290,7 @@ function create() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.setAlwaysOnTop(true, 'screen-saver'); win.loadFile('index.html'); win.once('ready-to-show', () => win.showInactive());
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('close', () => { ovHide(); const st2 = load('settings.json') || {}; st2.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st2); });
+  win.on('close', () => { if (tw && !tw.isDestroyed()) tw.destroy(); ovHide(); const st2 = load('settings.json') || {}; st2.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st2); });
 }
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -278,7 +299,7 @@ else {
     create();
     const k1 = globalShortcut.register('F8', () => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); });
     const k2 = globalShortcut.register('F9', () => setCollapsed(!collapsed));
-    const k3 = globalShortcut.register('F10', scan); if (process.env.PRICE_SHOT) global.__scan = scan;
+    const k3 = globalShortcut.register('F10', scan); if (process.env.PRICE_SHOT) { global.__scan = scan; global.__tshot = tShot; }
     let told = VER; setInterval(() => { const v = diskVer(); if (v !== told) { told = v; if (v !== VER) say('newver', v); } }, 4000);
     const look = () => checkOnline().then(o => o && say('newver', o.version, o.notes)).catch(() => {}); setTimeout(look, process.env.PRICE_FEED ? 800 : 6000); setInterval(look, 3 * 36e5);
     win.webContents.once('did-finish-load', () => say('keys', { k1, k2, k3 }));

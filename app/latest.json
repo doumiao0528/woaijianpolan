@@ -1,15 +1,15 @@
 {
- "version": "1.12.0",
- "notes": "1.12.0：輿圖判斷（機制搭配、換界石判斷、探險島嶼傳言與海上打法）、漲跌排行、收哪種通貨最划算、記號追蹤",
+ "version": "1.13.0",
+ "notes": "1.13.0：神廟規劃、四步打法、房間升階",
  "files": {
-  "core.js": "e7a9831494750b70459c7f38f304168256a226b1344811f4bf1c2b493219e337",
-  "engine.js": "e07194339ba20654de248341394ff419ae68878dd7b563b587ad2eafdbd37a83",
-  "main.js": "0ef74e963a56d88cae0cc9b8799934eb933412664945d6c0be1cf437288812f4",
-  "preload.js": "035cc7a7e6daa32441998655c530891417a31c0843fb6978c8ce0f70dc76ea89",
-  "ui.js": "e59c5ac2175358c8d3e7dfa42eae8e4a5a8adbb303a4e4a2dffaec1d7736420b",
-  "index.html": "1a3982e7bd191183ca682b999c89d919d19b5fc162d1ca97072e7a5f6fbf9421",
+  "core.js": "d362bf2d5286f6fdb28dbf0f757c5d04cb3b26d1b3fb960ff7f860d4ddf857f3",
+  "engine.js": "102d01c06e3f229e23ead18c16f21d6d7d9ebc5279c1336e38a2e11af156bf3c",
+  "main.js": "ab1b198bb1d85c2bbdfe12840e0a39e3a2da1f5146f8c31171d5f26892fd6404",
+  "preload.js": "d28b6c1d4ccfb7c25a26112ea43782b713482e6c9f30493abfe5d645fcef0c0e",
+  "ui.js": "4029e3ec3531b6b304d4e6f4c46ebb4dd85447b545344192fb78ccf901cec690",
+  "index.html": "aaf0a98da4f2425f4edc70ad8f708f1f4033b6d50891fd07f6535d0f315fa029",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "92640b237c869ca3ccef7f0c594b235dd21c903f158378daacb233cf9d56ccff"
+  "package.json": "3ae11766524816424908930567858ea6756fe3f2ef3b27e005f6c8a986331c57"
  }
 }

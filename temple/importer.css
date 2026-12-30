@@ -1,0 +1,111 @@
+dialog.ts-shot {
+  --tsa:#69dbbe; --tsb:#efc780; --tss:#31464b; --tsm:#abbfbf;
+  position:fixed; inset:0; margin:auto; padding:0; color:#edf5f1;
+  width:min(480px,96vw); max-width:96vw; max-height:94vh; overflow:auto;
+  font:14px/1.55 "Microsoft JhengHei","Noto Sans TC",sans-serif;
+  border:1px solid #496064; border-radius:16px; background:#111d21;
+  box-shadow:0 28px 110px #000b; color-scheme:dark; text-align:left;
+}
+dialog.ts-shot:not([open]) {display:none}
+dialog.ts-shot[open] {display:flex; flex-direction:column}
+.ts-shot::backdrop {background:#03090cdf; backdrop-filter:blur(3px)}
+dialog.ts-shot.ts-wide {width:min(1180px,96vw)}
+.ts-shot * {box-sizing:border-box}
+.ts-shot header,.ts-shot footer,.ts-shot .ts-caption,.ts-shot .ts-row,.ts-shot #ts-details {
+  position:static; display:flex; align-items:center; gap:10px; width:auto; height:auto;
+  margin:0; padding:0; background:none; border:0; box-shadow:none;
+}
+.ts-shot header,.ts-shot footer {flex:none;padding:14px 20px;justify-content:space-between}
+.ts-shot header {border-bottom:1px solid var(--tss)}
+.ts-shot footer {border-top:1px solid var(--tss);justify-content:flex-end}
+.ts-shot footer span {margin-right:auto; color:var(--tsm);font-size:13px}
+.ts-shot header strong {font-size:19px;letter-spacing:1px;color:var(--tsb)}
+.ts-shot button,.ts-shot select {
+  margin:0; width:auto; height:auto; min-width:0; min-height:0; display:inline-block;
+  padding:7px 12px; border-radius:8px; color:#e1edeb; background:#1b2c30;
+  border:1px solid #425b60; font:inherit; cursor:pointer; box-shadow:none; line-height:1.45;
+}
+.ts-shot button:hover,.ts-shot select:hover {border-color:var(--tsa);color:var(--tsa)}
+.ts-shot button:focus-visible,.ts-shot select:focus-visible {outline:2px solid var(--tsb);outline-offset:1px}
+.ts-shot #ts-confirm {background:var(--tsa); color:#062e28; border-color:var(--tsa);font-weight:800}
+.ts-shot #ts-confirm:disabled {opacity:.42;cursor:not-allowed}
+.ts-shot header button {padding:5px 10px;border:0;background:transparent;font-size:17px}
+.ts-shot .ts-loading,.ts-shot .ts-error {padding:24px;color:var(--tsm)}
+.ts-shot .ts-loading::before {
+  display:inline-block;content:"";border:2px solid var(--tss);border-top-color:var(--tsa);
+  width:14px;height:14px;border-radius:50%;vertical-align:middle;margin-right:12px;
+  animation:ts-spin .85s linear infinite;
+}
+@keyframes ts-spin {to{transform:rotate(360deg)}}
+.ts-shot .ts-error b,.ts-shot .ts-alert,.ts-shot #ts-status {color:var(--tsb)}
+.ts-shot .ts-body {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(265px,28%); align-items:start;
+  padding:16px 20px 18px; gap:20px; min-height:0; overflow:auto; overscroll-behavior:contain;
+}
+.ts-shot .ts-caption {justify-content:space-between; color:var(--tsm); margin:0 0 9px; font-size:13px}
+.ts-shot .ts-caption b {font-size:15px;color:var(--tsa)}
+.ts-shot .ts-photo {position:relative;overflow:hidden; border-radius:9px; background:#080e10}
+.ts-shot #ts-pic {display:block; width:100%;height:auto; border:0; margin:0;max-height:none;max-width:100%}
+.ts-shot #ts-marks {position:absolute; inset:0}
+.ts-shot #ts-marks button {
+  position:absolute; display:grid; place-items:center; transform:translate(-50%,-50%);padding:0;
+  font:bold 14px/1 Arial,sans-serif; color:#fff; background:transparent; border:1px solid transparent;
+  border-radius:50%; min-height:0; min-width:0; text-shadow:0 1px 3px #000;
+}
+.ts-shot #ts-marks button.ts-flag {background:#774009a8; border-color:var(--tsb)}
+.ts-shot #ts-marks button:hover,.ts-shot #ts-marks button.ts-active {
+  border:2px solid var(--tsa);box-shadow:0 0 0 1px #091d1e,0 0 12px #55edc07a;
+}
+.ts-shot #ts-pending {display:flex; flex-wrap:wrap;gap:5px;margin:10px 0;align-items:center;color:var(--tsm);font-size:13px}
+.ts-shot #ts-pending button {padding:2px 6px;border-color:#84663b;color:var(--tsb);font-variant-numeric:tabular-nums}
+.ts-shot #ts-edit {display:flex;align-items:center;gap:14px; padding:12px; border:1px solid var(--tss);border-radius:10px;background:#152529}
+.ts-shot #ts-edit canvas {width:104px;height:104px;border-radius:8px;background:#060a0c}
+.ts-shot #ts-edit b {font-size:16px;color:var(--tsa);margin-right:6px}
+.ts-shot .ts-row,.ts-shot #ts-details {gap:8px;flex-wrap:wrap;margin:7px 0}
+.ts-shot #ts-details {margin:0}
+.ts-shot #ts-details label {display:flex;align-items:center;gap:5px;font-size:13px;color:var(--tsm)}
+.ts-shot #ts-details input {margin:0;width:16px;height:16px;accent-color:var(--tsa)}
+.ts-shot select {padding:6px 8px;max-width:100%;background:#0c191c;color:#e5eeec}
+.ts-shot .ts-hint {font-size:13px;color:var(--tsm);border-left:2px solid var(--tsb);padding-left:10px}
+.ts-shot #ts-hand,.ts-shot #ts-inventory {margin-top:15px}
+.ts-shot .ts-slot {display:grid; grid-template-columns:18px 34px 1fr;align-items:center;gap:7px;margin:5px 0}
+.ts-shot .ts-slot span {font-size:12px; color:var(--tsm);text-align:center}
+.ts-shot .ts-slot canvas {background:#060e10;width:34px;height:34px;border-radius:5px}
+.ts-shot select.ts-unread {color:var(--tsb);border-color:#80603c}
+.ts-shot .ts-alert,.ts-shot #ts-status {font-size:13px;margin:5px 0}
+@media(min-width:900px) {
+  .ts-shot .ts-right {max-height:calc(94vh - 170px);overflow:auto;padding-right:6px;position:sticky;top:0}
+}
+@media(max-width:899px) {
+  .ts-shot .ts-body {grid-template-columns:1fr;padding:12px}
+  .ts-shot header,.ts-shot footer {padding:10px 12px}
+  .ts-shot footer span {display:none}
+  .ts-shot #ts-edit canvas {width:68px;height:68px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .ts-shot .ts-loading::before {animation:none}
+}
+
+.ts-shot #ts-marks button.ts-lit{border:2px solid #81ff8e;background:#60df8233}
+#ts-greenBox{border:1px solid #5edba1;border-radius:9px;background:#103229;padding:10px;margin-bottom:12px}
+#ts-greenBox p,#ts-coords{font-size:13px;margin:6px 0}
+#ts-card{max-width:100%}
+
+.ts-shot.ts-wide .ts-error {overflow:auto; min-height:0; padding:14px 20px}
+.ts-shot #ts-tip {margin:4px 0 10px; color:#def4ef; min-height:32px}
+.ts-shot #ts-tip button {padding:3px 8px}
+.ts-shot #ts-anchor {position:relative; margin:auto; border-radius:8px; overflow:hidden}
+.ts-shot #ts-preview {display:block; width:100%; height:auto; max-width:none; max-height:none; margin:0; border:0}
+.ts-shot #ts-anchor span {position:absolute; width:25px; height:25px; border:2px solid var(--tsa); border-radius:50%; box-shadow:0 0 0 2px #062e28; transform:translate(-50%,-50%); pointer-events:none}
+.ts-shot #ts-retry {display:none}
+
+.ts-shot #ts-runBox b {color:var(--tsb);font-size:20px}
+.ts-shot #ts-runBox p{margin:9px 0}
+.ts-shot #ts-runBox #ts-runTip{color:#f7eee1}
+.ts-shot #ts-run {width:100%;font-size:16px;font-weight:bold;background:#7adaba;color:#09251f;border:1px solid #90efcb}
+.ts-shot #ts-run:disabled{background:#25383d;color:#b7cdcc;border-color:#416164;cursor:not-allowed}
+.ts-shot #ts-status:not(:empty),.ts-shot #ts-pending:has(button){font-size:16px;font-weight:bold}
+.ts-shot #ts-save{font-size:16px;font-weight:700}
+
+.ts-shot:has(#ts-run) #ts-confirm{background:#1b2c30;color:#e1edeb;border-color:#425b60}
+.ts-shot:has(#ts-run) #ts-save{background:var(--tsa);color:#09251f}

@@ -1,0 +1,16 @@
+「我愛撿破爛」內建的神廟規劃，改自下面這套工具。改動：拿掉獨立啟動檔與自我檢查，截圖改由主程式直接送進畫面，並調整相關說明文字。本資料夾就是修改後的完整原始碼，依 MPL-2.0 提供，條款見 MPL-2.0.txt。
+
+—— 以下為原說明 ——
+瓦爾路書 1.5.1  /  Windows x64 · 本機工具
+桌面版作者　巴哈姆特 小韋（q85625）原創分享
+有任何疑問，歡迎到巴哈姆特原文回覆。
+
+本包保留 HonorCodes/a-temple-solver 原始核心（Git 3bd1bcd），包含辨識、牌組及搜尋演算法。原始碼隨附於 Resources 和 Source，MPL 2.0 條款見Source/MPL-2.0.txt，原始說明見 Source/Upstream.md。新增的繁中介面、保守中線及驗證規則、收益表與啟動器亦以 MPL 2.0 提供。遊戲圖示辨識參考檔不屬於 MPL 授權範圍，遊戲美術與權利歸 Grinding Gear Games。非官方工具。
+https://github.com/HonorCodes/a-temple-solver
+https://www.pathofexile.com/developer/docs
+https://www.bilibili.com/video/BV1YXStz5EEP/
+https://exilesbase.com/blog/poe2-atziri-temple-farm-1-0
+https://poexile.com/news/2026-12-22-taco-vaal-temple/
+https://poe2db.tw/tw/Atziris_Temple
+
+桌面視窗使用本機 Windows WebView2 元件。程式碼採 MPL-2.0，啟動檔原始碼與編譯方式見 Source/Shell.cs。
