@@ -254,6 +254,7 @@ async function scan() {
 }
 // 神廟規劃：獨立視窗，內容都在程式裡，整個視窗禁止連網。截圖要自己按 Ctrl+Alt+F8，按一次截一張
 let tw = null, tBusy = false; const TKEY = 'Control+Alt+F8', TM = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', webp: 'image/webp' };
+let aTree = null; ipcMain.handle('atree', () => aTree || (aTree = JSON.parse(require('zlib').brotliDecompressSync(Buffer.from(Engine.ATREE, 'base64')).toString('utf8'))));
 let tSes = null; function tSession() { if (tSes) return tSes; const s = session.fromPartition('persist:temple'), F = JSON.parse(require('zlib').brotliDecompressSync(Buffer.from(Engine.TEMPLE, 'base64')).toString('utf8'));
   s.protocol.handle('temple', q => { const n = decodeURIComponent(new URL(q.url).pathname).slice(1) || 'index.html', x = Object.hasOwn(F, n) ? F[n] : null, t = n.split('.').pop(); return x === null ? new Response('', { status: 404 }) : new Response(t === 'webp' ? Buffer.from(x, 'base64') : x, { headers: { 'Content-Type': TM[t] + (t === 'webp' ? '' : '; charset=utf-8') } }); });
   s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(temple|blob|data|devtools):/.test(d.url) })); s.setPermissionRequestHandler((_, k, cb) => cb(false)); return tSes = s; }

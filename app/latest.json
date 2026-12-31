@@ -1,15 +1,15 @@
 {
- "version": "1.13.0",
- "notes": "1.13.0：神廟規劃、四步打法、房間升階",
+ "version": "1.14.0",
+ "notes": "1.14.0：輿圖天賦順序圖（主樹＋六種機制）、神廟打法流程",
  "files": {
-  "core.js": "d362bf2d5286f6fdb28dbf0f757c5d04cb3b26d1b3fb960ff7f860d4ddf857f3",
-  "engine.js": "102d01c06e3f229e23ead18c16f21d6d7d9ebc5279c1336e38a2e11af156bf3c",
-  "main.js": "ab1b198bb1d85c2bbdfe12840e0a39e3a2da1f5146f8c31171d5f26892fd6404",
-  "preload.js": "d28b6c1d4ccfb7c25a26112ea43782b713482e6c9f30493abfe5d645fcef0c0e",
-  "ui.js": "4029e3ec3531b6b304d4e6f4c46ebb4dd85447b545344192fb78ccf901cec690",
-  "index.html": "aaf0a98da4f2425f4edc70ad8f708f1f4033b6d50891fd07f6535d0f315fa029",
+  "core.js": "1ab099d7b0bf720d9cffb35b290a6726ad4fba9f5ec0b73b1ab07f1c67018a8d",
+  "engine.js": "8478e603f01b4e8481e995a77d845ac6afec3745fcf944bb0576cb5979a86bc8",
+  "main.js": "52e29d2401a920914d9ab828c789553c669f169e3de0af217c47b7188521af56",
+  "preload.js": "28e67ea8e2a91f9d33b542b4d50e149e514cc0b735e8829a5069aab23028b376",
+  "ui.js": "0fd2694b12451b303b0d48ae75fd60e9dc4f17f66a7c6941837311de5058e6c8",
+  "index.html": "243e9fc89275c63c15136ff0e356961bf14b0c345feba6d84b4770fb0436d009",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "3ae11766524816424908930567858ea6756fe3f2ef3b27e005f6c8a986331c57"
+  "package.json": "cb58fabccc85b335a65b52b4268a350a698f8dd5a192e160aa5ce4cd4311542c"
  }
 }
