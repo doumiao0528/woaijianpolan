@@ -9,12 +9,22 @@ const FALLBACK = { divine: 1, chaos: 1 / 30.7, exalted: 1 / 728, chance: 1 / 21.
 let win, S = null, collapsed = false, bigBounds = null, iconPos = null, openedAt = null, job = 0, last = null, dragT = null;
 app.setPath('userData', path.join(app.getPath('appData'), '豆苗查價')); // 改名後沿用原本的設定
 const VER = require('./package.json').version;
-const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto', weak: '' };
+const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto', weak: '', soft: false, ck: false };
 const opt = () => ({ ...OPT, ...((load('settings.json') || {}).opt || {}) });
 const mk = new Map(); // 通貨行情快取
 const file = n => path.join(app.getPath('userData'), n);
 const load = n => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return null; } };
 const save = (n, d) => { try { fs.writeFileSync(file(n), JSON.stringify(d)); } catch {} };
+// 問題紀錄：只記程式自己的狀況，存在自己電腦，最多約 60 KB
+const os = require('os'), log = t => { try { const f = file('log.txt'); let old = ''; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old.length > 6e4) old = old.slice(-3e4); fs.writeFileSync(f, old + `${new Date().toLocaleString('zh-TW', { hour12: false })}  ${t}\n`); } catch {} };
+const clean = () => { try { fs.unlinkSync(file('running')); } catch {} };
+if (opt().soft) app.disableHardwareAcceleration(); // 相容模式：不用顯示卡畫視窗，要在程式準備好之前設定
+app.on('child-process-gone', (_, d) => { if (d.reason === 'clean-exit') return; log(`背景程式停了：${d.type} ${d.reason} ${d.exitCode}`); if (d.type === 'GPU' && !opt().soft) { save('settings.json', { ...(load('settings.json') || {}), opt: { ...opt(), soft: true } }); log('顯示卡那邊出錯，下次打開會改用相容模式'); } });
+app.on('render-process-gone', (_, w, d) => { if (d.reason === 'clean-exit') return; log(`畫面停了：${d.reason} ${d.exitCode}`); if (win && !win.isDestroyed() && w === win.webContents && Date.now() - reAt > 6e4) { reAt = Date.now(); w.reload(); } }); let reAt = 0;
+process.on('uncaughtExceptionMonitor', e => log('錯誤：' + String(e && e.stack || e).split(os.homedir()).join('~').slice(0, 600)));
+const low = () => { for (const p of app.getAppMetrics()) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {} }; // 讓遊戲和語音先用處理器
+// 按住不放時系統會一直重送同一個鍵，只認第一下
+const once = fn => { let t = 0; return () => { const n = Date.now(), hold = n - t < 350; t = n; if (!hold) fn(); }; };
 const say = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
 
 async function http(url, opts = {}, retry = 1) {
@@ -124,7 +134,7 @@ ipcMain.handle('shortcut', () => { try { return process.platform === 'win32' && 
 ipcMain.handle('marks', (_, m) => { // 記號只存在自己電腦
   if (m && typeof m === 'object') save('marks.json', { names: m.names || {}, list: (Array.isArray(m.list) ? m.list : []).slice(0, 300) }); return load('marks.json') || { names: {}, list: [] }; });
 ipcMain.handle('stop', () => { job++; last = null; });
-ipcMain.handle('opt', (_, o) => { const n = { ...opt(), ...Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k in OPT && typeof v === typeof OPT[k])) }; save('settings.json', { ...(load('settings.json') || {}), opt: n }); return n; });
+ipcMain.handle('opt', (_, o) => { const n = { ...opt(), ...Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k in OPT && typeof v === typeof OPT[k])) }; save('settings.json', { ...(load('settings.json') || {}), opt: n }); if (o && 'ck' in o) keys(); return n; });
 ipcMain.handle('bar', (_, w) => { ICON.width = Math.max(150, Math.min(460, Math.ceil(+w || 250))); if (collapsed && !dragT) { const b = win.getBounds(); if (b.width !== ICON.width) win.setBounds({ x: b.x, y: b.y, ...ICON }); } });
 // 線上更新：只從固定的公開空間抓，逐檔核對指紋，全部正確才寫入
 const FEED = process.env.PRICE_FEED || 'https://raw.githubusercontent.com/doumiao0528/woaijianpolan/main/app/', NAMES = ['core.js', 'engine.js', 'main.js', 'preload.js', 'ui.js', 'index.html', 'face.png', 'icon.ico', 'package.json'];
@@ -140,7 +150,9 @@ async function install(j) {
   try { for (const n of [...list.filter(n => n !== 'package.json'), 'package.json']) fs.writeFileSync(path.join(__dirname, n), got[n]); }
   catch (e) { for (const n in old) try { fs.writeFileSync(path.join(__dirname, n), old[n]); } catch {} throw new Error('write'); }
 }
-const restart = () => { const st = load('settings.json') || {}; st.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st); app.relaunch(); app.exit(0); };
+const restart = () => { const st = load('settings.json') || {}; st.bounds = collapsed ? bigBounds : win.getBounds(); save('settings.json', st); clean(); app.relaunch(); app.exit(0); };
+ipcMain.handle('again', () => { log('重開以套用設定'); restart(); }); ipcMain.handle('diag', async () => { let g = ''; try { const i = await app.getGPUInfo('basic'); g = (i.gpuDevice || []).map(d => `${d.vendorId}:${d.deviceId} ${d.driverVersion || ''}${d.active ? ' 使用中' : ''}`).join('、'); } catch {} let l = ''; try { l = fs.readFileSync(file('log.txt'), 'utf8').slice(-8000); } catch {}
+  const m = app.getAppMetrics(); clipboard.writeText(`我愛撿破爛 ${VER}\nWindows ${os.release()}｜${(os.cpus()[0] || {}).model || ''}｜記憶體 ${Math.round(os.totalmem() / 2 ** 30)} GB\n顯示卡 ${g}\n相容模式 ${opt().soft ? '開' : '關'}｜螢幕 ${screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}`).join('、')}\n程式用掉記憶體 ${Math.round(m.reduce((s, x) => s + x.memory.workingSetSize, 0) / 1024)} MB\n\n${l}`); return true; });
 const diskVer = () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version; } catch { return VER; } };
 ipcMain.handle('update', async (_, apply) => { let v = diskVer(), err = null;
   if (v === VER) { try { if (!apply || !online) await checkOnline(); if (apply && online) { await install(online); v = diskVer(); } } catch (e) { err = e.message === 'write' ? '寫不進程式資料夾，請把整個資料夾移到桌面再試' : apply ? '更新沒下載完整，程式維持原樣，等一下再試' : '現在連不上更新來源'; } }
@@ -262,7 +274,7 @@ ipcMain.handle('temple', () => { try {
   if (tw && !tw.isDestroyed()) { if (tw.isMinimized()) tw.restore(); tw.show(); setCollapsed(true); return true; }
   const a = screen.getDisplayMatching(win.getBounds()).workArea, w = Math.min(1500, Math.round(a.width * .94)), h = Math.min(980, Math.round(a.height * .94)), ses = tSession();
   tw = new BrowserWindow({ width: w, height: h, x: a.x + ((a.width - w) >> 1), y: a.y + ((a.height - h) >> 1), minWidth: 760, minHeight: 520, title: '神廟規劃', icon: path.join(__dirname, 'icon.ico'), autoHideMenuBar: true, backgroundColor: '#091216', show: false, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  const me = tw, k = globalShortcut.register(TKEY, tShot); me.removeMenu(); me.webContents.on('will-navigate', e => e.preventDefault()); me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const me = tw, k = globalShortcut.register(TKEY, once(tShot)); me.on('unresponsive', () => log('神廟規劃沒有回應')); me.removeMenu(); me.webContents.on('will-navigate', e => e.preventDefault()); me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   me.once('ready-to-show', () => { me.show(); setCollapsed(true); }); me.on('closed', () => { if (k) globalShortcut.unregister(TKEY); tw = null; if (win && !win.isDestroyed()) setCollapsed(false); }); me.loadURL('temple://app/index.html' + (k ? '' : '#manual')); return true;
 } catch (e) { return false; } });
 async function tShot() {
@@ -273,6 +285,9 @@ async function tShot() {
     await tw.webContents.executeJavaScript(`(async () => { const m = document.querySelector('dialog[open]'); if (m && !m.onpaste) { const x = m.querySelector('[data-back]'); x ? x.click() : m.close(); await new Promise(r => setTimeout(r, 80)); } const t = document.querySelector('[data-tab="build"]'); if (document.getElementById('build').hidden) t.click(); const u = Uint8Array.from(atob('${img.toPNG().toString('base64')}'), c => c.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([u], 'temple.png', { type: 'image/png' })); (document.querySelector('dialog[open]') || document).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`);
   } catch {} finally { tBusy = false; }
 }
+let KH = null; function keys() { // F8／F9／F10 會被整個佔用，和語音軟體打架時可以改成 Ctrl＋F8／F9／F10
+  KH ??= { F8: once(() => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); }), F9: once(() => setCollapsed(!collapsed)), F10: once(scan) };
+  const p = opt().ck ? 'Control+' : '', r = {}; for (const n in KH) { globalShortcut.unregister(n); globalShortcut.unregister('Control+' + n); } ['F8', 'F9', 'F10'].forEach((n, i) => { r['k' + (i + 1)] = globalShortcut.register(p + n, KH[n]); }); return r; }
 const big = a => ({ width: Math.min(BIG.width, a.width), height: Math.min(BIG.height, a.height) }); // 固定大小，螢幕太小才縮
 function setCollapsed(v) {
   if (v === collapsed) return; collapsed = v; const b = win.getBounds();
@@ -298,12 +313,12 @@ else {
   app.on('second-instance', () => { if (win) { win.showInactive(); setCollapsed(false); } });
   app.whenReady().then(() => {
     create();
-    const k1 = globalShortcut.register('F8', () => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); });
-    const k2 = globalShortcut.register('F9', () => setCollapsed(!collapsed));
-    const k3 = globalShortcut.register('F10', scan); if (process.env.PRICE_SHOT) { global.__scan = scan; global.__tshot = tShot; }
+    let bad = false; try { bad = fs.existsSync(file('running')); fs.writeFileSync(file('running'), '1'); } catch {} log(`打開 ${VER}${opt().soft ? '（相容模式）' : ''}${bad ? '，上次沒有正常關閉' : ''}`);
+    win.on('unresponsive', () => log('視窗沒有回應')); win.on('responsive', () => log('視窗恢復了')); setTimeout(low, 3000); app.on('web-contents-created', () => setTimeout(low, 1500));
+    const K = keys(); if (process.env.PRICE_SHOT) { global.__scan = scan; global.__tshot = tShot; }
     let told = VER; setInterval(() => { const v = diskVer(); if (v !== told) { told = v; if (v !== VER) say('newver', v); } }, 4000);
     const look = () => checkOnline().then(o => o && say('newver', o.version, o.notes)).catch(() => {}); setTimeout(look, process.env.PRICE_FEED ? 800 : 6000); setInterval(look, 3 * 36e5);
-    win.webContents.once('did-finish-load', () => say('keys', { k1, k2, k3 }));
+    win.webContents.once('did-finish-load', () => say('keys', K));
   });
-  app.on('window-all-closed', () => app.quit()); app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('window-all-closed', () => app.quit()); app.on('will-quit', () => { globalShortcut.unregisterAll(); log('關閉'); clean(); });
 }

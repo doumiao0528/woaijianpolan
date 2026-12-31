@@ -115,10 +115,13 @@ const flash = (box, prev) => { if (prev) box.querySelectorAll('b').forEach((b, i
 
 /* ---- 設定 ---- */
 const setOpen = v => { $('sp').classList.toggle('on', v); $('st').classList.toggle('on', v); wake(); }; $('st').onclick = () => setOpen(!$('sp').classList.contains('on')); $('sd').onclick = () => setOpen(false); addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
-function drawOpt() { $('se').value = opt.dimSec; $('os').style.opacity = opt.dim ? 1 : .4; for (const i of ['se', 'sm', 'sa']) $(i).disabled = !opt.dim; $('o1').setAttribute('aria-checked', opt.dim); $('o2').value = opt.dimTo; $('ov').textContent = `${opt.dimTo}%`; $('or').style.opacity = opt.dim ? 1 : .4; $('o2').disabled = !opt.dim; }
+function drawOpt() { drawSafe(); $('se').value = opt.dimSec; $('os').style.opacity = opt.dim ? 1 : .4; for (const i of ['se', 'sm', 'sa']) $(i).disabled = !opt.dim; $('o1').setAttribute('aria-checked', opt.dim); $('o2').value = opt.dimTo; $('ov').textContent = `${opt.dimTo}%`; $('or').style.opacity = opt.dim ? 1 : .4; $('o2').disabled = !opt.dim; }
 $('o1').onclick = async () => { opt.dim = !opt.dim; drawOpt(); opt = await api.opt({ dim: opt.dim }); wake(); }; let pv = 0; $('o2').oninput = () => { opt.dimTo = +$('o2').value; drawOpt(); document.body.style.opacity = opt.dimTo / 100; clearTimeout(pv); pv = setTimeout(() => { document.body.style.opacity = ''; api.opt({ dimTo: opt.dimTo }); wake(); }, 700); };
 $('lg').onchange = async () => { await api.league($('lg').value); ratio(); TL = []; TP = []; tcb = null; if (view === 3) initT(); toast('聯盟已切換'); };
 const sec = v => { opt.dimSec = Math.max(3, Math.min(600, Math.round(v) || 15)); $('se').value = opt.dimSec; api.opt({ dimSec: opt.dimSec }); anim($('se'), [{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 180 }); wake(); }; $('se').onchange = () => sec(+$('se').value); $('sm').onclick = () => sec(opt.dimSec <= 5 ? 3 : Math.ceil(opt.dimSec / 5) * 5 - 5); $('sa').onclick = () => sec(Math.floor(opt.dimSec / 5) * 5 + 5);
+const drawSafe = () => { $('o3').setAttribute('aria-checked', !!opt.soft); $('o4').setAttribute('aria-checked', !!opt.ck); };
+$('o3').onclick = async () => { opt = await api.opt({ soft: !opt.soft }); drawSafe(); $('o3r').hidden = false; }; $('o3r').onclick = () => api.again();
+$('o4').onclick = async () => { opt = await api.opt({ ck: !opt.ck }); drawSafe(); toast(opt.ck ? '改成 Ctrl＋F8、F9、F10 了' : '改回 F8、F9、F10 了'); }; $('dg').onclick = async () => { await api.diag(); toast('複製好了，貼給豆苗就好'); };
 $('lk').onclick = async () => toast(await api.shortcut() ? '桌面捷徑放好了' : '這台電腦建立不了捷徑');
 const newver = v => { $('up').hidden = false; $('up').textContent = `有新版 ${v}，點這裡套用`; rise($('up'), 0, -10); }; $('up').onclick = async () => { $('up').disabled = true; $('up').textContent = '更新中，程式會自己重開…'; const r = await api.update(true); $('up').disabled = false; if (r && r.err) { toast(r.err); $('up').textContent = `有新版 ${r.next || ''}，點這裡再試一次`; } };
 $('vu').onclick = async () => { const r = await api.update(); if (r.err) return toast(r.err); if (r.next) { newver(r.next); setOpen(false); } else toast('已經是最新版'); };
@@ -444,6 +447,7 @@ api.on('scan', async p => { if (rBusy) return; rBusy = true; const my = ++rJob;
 
 /* ---- 更新內容：每次發新版在最上面加一段。n 新增、b 改善或修正、t 提醒 ---- */
 const NEWS = [
+  ['1.14.1', [['n', '按住 F8、F9、F10 不放，不會再一直重複觸發'], ['n', '程式會讓遊戲和語音先用處理器'], ['n', '齒輪裡多了「相容模式」，遊戲卡頓或畫面當掉時可以打開'], ['n', '快捷鍵可以改成 Ctrl＋F8、F9、F10，不會跟語音軟體的按鍵打架'], ['n', '齒輪裡可以複製問題紀錄，出狀況時傳給我']]],
   ['1.14.0', [['n', '輿圖判斷多了「天賦順序」：主樹 75 點和六種機制的小樹，照號碼點就好'], ['n', '圖可以按住拖曳、用滾輪放大，黃底字是要選的選項']]],
   ['1.13.1', [['n', '神廟的「打法流程」改成完整一輪：攢水晶、鋪路、第一趟打建築師、第二趟打女王、補路'], ['n', '神廟碑牌改推便宜又有用的詞條，不再叫你買貴的「額外水晶」']]],
   ['1.13.0', [['n', '輿圖判斷的「神廟」可以打開「神廟規劃」：按 Ctrl＋Alt＋F8 截圖，它會算出每張卡放哪裡（原作：巴哈姆特 小韋）'], ['n', '神廟多了「四步打法」和「房間升階」，附即時行情']]],

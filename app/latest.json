@@ -1,15 +1,15 @@
 {
- "version": "1.14.0",
- "notes": "1.14.0：輿圖天賦順序圖（主樹＋六種機制）、神廟打法流程",
+ "version": "1.14.1",
+ "notes": "1.14.1：修正按住快捷鍵重複觸發、相容模式、問題紀錄",
  "files": {
   "core.js": "1ab099d7b0bf720d9cffb35b290a6726ad4fba9f5ec0b73b1ab07f1c67018a8d",
   "engine.js": "8478e603f01b4e8481e995a77d845ac6afec3745fcf944bb0576cb5979a86bc8",
-  "main.js": "52e29d2401a920914d9ab828c789553c669f169e3de0af217c47b7188521af56",
-  "preload.js": "28e67ea8e2a91f9d33b542b4d50e149e514cc0b735e8829a5069aab23028b376",
-  "ui.js": "0fd2694b12451b303b0d48ae75fd60e9dc4f17f66a7c6941837311de5058e6c8",
-  "index.html": "243e9fc89275c63c15136ff0e356961bf14b0c345feba6d84b4770fb0436d009",
+  "main.js": "011732c14df46dcfc8e4133fb5f4f97765fac78430e16461a1553ad30d1f9268",
+  "preload.js": "e773b71a5a9464fab99d5c368eee4ade38cad7212881bc06ba08742625181e9a",
+  "ui.js": "6e370d82729194065c03cf295dad3f64d6d11f8abdd3aa7921e0ad9453ad4723",
+  "index.html": "618e66d20dd6c543c631d07959b6d9233853cf9679492368cf53842e0550a13b",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "cb58fabccc85b335a65b52b4268a350a698f8dd5a192e160aa5ce4cd4311542c"
+  "package.json": "d0f898afad916654e04f6ef5d0c4a2312da56f05fbfa6b92a719cb24a0d41a0b"
  }
 }
