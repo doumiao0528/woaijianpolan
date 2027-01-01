@@ -108,8 +108,10 @@ async function mini() { $('sp').classList.remove('on'); if (!org || Math.abs(org
   const a = anim($('app'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.86)' }], { duration: 130, easing: 'ease-in' }); if (a) await a.finished.catch(() => {}); fitBar(); api.collapse(true); }
 $('mi').onclick = mini; $('qu').onclick = () => api.quit();
 api.on('collapsed', v => { document.body.classList.toggle('c', v); wake(); if (v) { fitBar(); anim($('pill'), [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.34,1.5,.5,1)' }); } else anim($('app'), [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 220 }); });
-{ const p = $('pill'); let down = false; p.addEventListener('pointerdown', e => { if (e.button) return; down = true; p.setPointerCapture(e.pointerId); api.drag(true); });
-  p.addEventListener('pointerup', async () => { if (!down) return; down = false; if (!await api.drag(false)) api.collapse(false); }); p.addEventListener('pointercancel', () => { if (down) { down = false; api.drag(false); } }); p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') api.collapse(false); }); }
+{ const p = $('pill'); let down = false, seg = false; p.addEventListener('pointerdown', e => { if (e.button) return; down = true; seg = !!e.target.closest('#tpb'); p.setPointerCapture(e.pointerId); api.drag(true); });
+  p.addEventListener('pointerup', async () => { if (!down) return; down = false; if (!await api.drag(false)) seg ? api.tpopen() : api.collapse(false); }); p.addEventListener('pointercancel', () => { if (down) { down = false; api.drag(false); } }); p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') api.collapse(false); }); }
+/* 神廟標示收起來時，進度接在小橫條後面 */
+api.on('temple', d => { const t = $('tpb'), was = t.hidden; t.hidden = !d; if (d) { $('tpbt').textContent = d.t; $('tpbk').textContent = d.k; } wake(); fitBar(); if (d && was) anim(t, [{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
 let slots = null, vals = null;
 function fitBar() { const p = $('pill'), d = p.style.display; p.style.cssText = 'display:flex;visibility:hidden;position:absolute'; const w = p.offsetWidth; p.style.cssText = d ? `display:${d}` : ''; if (w) api.bar(w); }
 function bar3(prev) { if (!slots) return; $('pb').innerHTML = slots.map((s, i) => `<b>${d3(vals[i])}</b><em>${esc(AB[s] || nm(s))}</em>`).join(' <i>=</i> '); flash($('pb'), prev); fitBar(); }
@@ -449,7 +451,8 @@ api.on('scan', async p => { if (rBusy) return; rBusy = true; const my = ++rJob;
 
 /* ---- 更新內容：每次發新版在最上面加一段。n 新增、b 改善或修正、t 提醒 ---- */
 const NEWS = [
-  ['1.20.0', [['n', '神廟主控台按 F10，直接在遊戲上標出這一步要放哪張牌、放哪一格'], ['n', '一步一步確認：放好再按 F10，會告訴你有沒有放對，再跳下一步'], ['n', '牌放好後會列出接下來要做什麼，打完建築師也有步驟'], ['n', '叫你重骰或先別放時，會說明原因'], ['n', '神廟完整版的「我的統計」多了塌房紀錄'], ['t', '標示擋到畫面就按 F9，會縮成小圖示，再按一次回來'], ['b', '整個介面對齊、顏色統一；小橫條改成從中間往下展開']]],
+  ['1.20.1', [['b', '神廟：路徑放對了卻說「放到別格」的問題修好了'], ['b', '神廟標示收起來時，進度直接接在小橫條後面，不再另外多一個小圖示；按 F9 或點它就打開'], ['n', '打完建築師後可以用 F10 收尾：放完按一次、關掉主控台按一次、領完獎勵再按一次就結束']]],
+  ['1.20.0', [['n', '神廟主控台按 F10，直接在遊戲上標出這一步要放哪張牌、放哪一格'], ['n', '一步一步確認：放好再按 F10，會告訴你有沒有放對，再跳下一步'], ['n', '牌放好後會列出接下來要做什麼，打完建築師也有步驟'], ['n', '叫你重骰或先別放時，會說明原因'], ['n', '神廟完整版的「我的統計」多了塌房紀錄'], ['t', '標示擋到畫面就按 F9，會收起來，再按一次回來'], ['b', '整個介面對齊、顏色統一；小橫條改成從中間往下展開']]],
   ['1.14.1', [['n', '按住 F8、F9、F10 不放，不會再一直重複觸發'], ['n', '程式會讓遊戲和語音先用處理器'], ['n', '齒輪裡多了「相容模式」，遊戲卡頓或畫面當掉時可以打開'], ['n', '快捷鍵可以改成 Ctrl＋F8、F9、F10，不會跟語音軟體的按鍵打架'], ['n', '齒輪裡可以複製問題紀錄，出狀況時傳給我']]],
   ['1.14.0', [['n', '輿圖判斷多了「天賦順序」：主樹 75 點和六種機制的小樹，照號碼點就好'], ['n', '圖可以按住拖曳、用滾輪放大，黃底字是要選的選項']]],
   ['1.13.1', [['n', '神廟的「打法流程」改成完整一輪：攢水晶、鋪路、第一趟打建築師、第二趟打女王、補路'], ['n', '神廟碑牌改推便宜又有用的詞條，不再叫你買貴的「額外水晶」']]],

@@ -1,15 +1,15 @@
 {
- "version": "1.20.0",
- "notes": "神廟 F10 改成一步一步帶你放，第一次打開有說明",
+ "version": "1.20.1",
+ "notes": "神廟：路徑放對卻誤報的問題修好；標示收進小橫條；打完王可以用 F10 一路收尾",
  "files": {
   "core.js": "bf917cbf448bde1e3ec2b57a3ca58c7167b8cfb3ce2f55af50fa6e1d23b733d7",
-  "engine.js": "9c76fb87b7236fc58999bd4fb4d77d87c203dab07ca9067508533a8e63217e3c",
-  "main.js": "9f66d4be7e89ba79bb0a0669720d2acb771f11d48c17a4ee84b3e3290c8e71bd",
-  "preload.js": "0e1096699e9affbb6d6016807875e9883bb301263eab872e11361990549df243",
-  "ui.js": "894d4b25217f244a9661593b030eff69287ef8b2e96bb16c4dff23039d40a6a3",
-  "index.html": "805a2a0d1733cda4d4cd4cdfc956959b7130bcfaaccc4d665c671c0d5052edc5",
+  "engine.js": "df0068c6637b16c1417ebf2b68bdcf8ea05484cb08c522a0e539da536a661cc6",
+  "main.js": "0ce1e3330dfd730b10af49bdba51e23eeeef78933ee4b2e23a933440cc80307e",
+  "preload.js": "193c7ff68674414a6c44d72106007cd8093e16b998066c61728dbfb7b2ba2935",
+  "ui.js": "24f5a43718a9ca1ecfd878735652598e20f9a3dea3a2add6baa74b099f7432b7",
+  "index.html": "ac8d992191ac58f3e64865e307fb5c2b47d3d46caf9ec16a7134c8e30ff72fdc",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "06bd922d17730bd0fe1f8f703cdd0d1f9939b6c9987d7df1fd09c3c96650b8f6"
+  "package.json": "e2e75ff6fac0ce1b8b24016097ee0776daac148e54c0e7486001757d674007cb"
  }
 }

@@ -418,12 +418,14 @@ export function completedPrefix(s,p,n){
 // 鎖定的計畫：第一次算好就記下每一步，之後只核對、不重算
 // 衛兵所旁邊有情報師或合膚實驗室會變身，仍然算同一張
 const sameCard=(c,x)=>c&&(x.id==='garrison'?['garrison','legion','transcendent'].includes(c.id):c.id===x.id&&(x.id!=='path'||c.mask===x.mask))
+// 已經在盤面上的：路徑旁邊接了房間，遊戲會多開一個口，所以只要計畫的開口都在就算對
+const laid=(c,x)=>c?.id==='path'&&x.id==='path'?(c.mask&x.mask)===x.mask:sameCard(c,x)
 export function lockDone(lock,board,inventory){
  const used={}
  for(const k of Object.keys(lock.inv))used[k]=lock.inv[k]-inventory.filter(v=>v===k).length
- return lock.steps.map(x=>x.fixed?true:x.id?sameCard(board[x.i],x):used[x.item]-->0)
+ return lock.steps.map(x=>x.fixed?true:x.id?laid(board[x.i],x):used[x.item]-->0)
 }
-export const lockOff=(lock,board)=>board.flatMap((c,i)=>c&&!lock.base.includes(i)&&!lock.steps.some(x=>!x.fixed&&x.i===i&&x.id&&sameCard(c,x))?[i]:[])
+export const lockOff=(lock,board)=>board.flatMap((c,i)=>c&&!lock.base.includes(i)&&!lock.steps.some(x=>!x.fixed&&x.i===i&&x.id&&laid(c,x))?[i]:[])
 export const lockKey=o=>[o.round,o.mode,o.buffer,o.target||'',o.level].join()
 function followLock(s,o){
  const lock=o.lock
