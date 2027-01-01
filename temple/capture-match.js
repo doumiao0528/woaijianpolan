@@ -267,9 +267,10 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
       const tier = level >= minimum(id) && level <= rooms[id].max ? level : null
       board[i] = { id, t: tier }
       if (tier > minimum(id) && raisedByMedallion(image, cx, cy, dx, dy)) board[i].upgraded = true
-      // A Legion banner shares its silhouette with a red Garrison banner.
+      // A Legion banner shares its silhouette with a red Garrison banner,
+      // and at 1440p/4K the runner-up can be the Transcendent Barracks instead.
       // Require olive fabric and agreement on the numeral at adjacent baselines.
-      const legionFlag = id === 'legion' && runner === 'Garrison' && color &&
+      const legionFlag = id === 'legion' && (runner === 'Garrison' || runner === 'TranscendentBarracks') && color &&
         score >= 0.70 && score - second >= 0.025 &&
         Math.abs(color[0]) < 0.14 && color[1] < -0.20 &&
         (tier === 2 || tier === 3) &&

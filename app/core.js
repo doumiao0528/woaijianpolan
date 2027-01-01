@@ -71,6 +71,9 @@ function lookup(idx, text) {
   return null;
 }
 
+// 白裝底材：價錢看插槽數、品質和物品等級。平常胸甲和雙手武器最多 2 孔、其他 1 孔，多一孔或品質超過 20% 就是「卓越」
+const sockMax = c => /^armour\.chest$|^weapon\.(two|bow|crossbow|warstaff|staff|talisman)/.test(c || '') ? 2 : /^(armour\.(?!quiver)|weapon\.)/.test(c || '') ? 1 : 0;
+const lvBand = v => !v ? 0 : v >= 82 ? 82 : v >= 81 ? 81 : v >= 75 ? 75 : 0;
 function parse(raw, idx, bases) {
   const text = raw.replace(/\r/g, '').trim();
   const secs = text.split(/\n?-{6,}\n?/).map(s => s.split('\n').map(x => x.trim()).filter(Boolean)).filter(s => s.length);
@@ -85,6 +88,7 @@ function parse(raw, idx, bases) {
   }
   if (!['normal', 'magic', 'rare', 'unique'].includes(it.rarity)) return { error: '目前只支援裝備、珠寶、藥劑和碑牌。通貨和寶石請用遊戲裡的通貨交易所看價格。' };
   const strip = s => s.replace(/^(精良的|卓越的?)\s*/, '');
+  it.exc = names.some(x => /^卓越/.test(x));
   if (names.length > 1) { it.name = names[0]; it.base = strip(names[1]); }
   else { it.name = names[0] || ''; it.base = strip(names[0] || ''); if (bases) { const b = bases.filter(x => it.base.includes(x)).sort((a, c) => c.length - a.length)[0]; if (b) it.base = b; } }
   for (const [re, c] of CAT) if (re.test(it.cls)) { it.cat = c; break; }
@@ -129,7 +133,10 @@ function parse(raw, idx, bases) {
     it._tier = null; it._side = '';
   }
   it.work = ownWork(it, text);
-  if (it.rarity === 'normal' && !it.mods.some(m => m.type === 'explicit')) it.plain = true;
+  if (it.rarity === 'normal' && !it.mods.some(m => m.type === 'explicit')) {
+    it.plain = true; const top = sockMax(it.cat), m = text.match(/^[^\n:：]*插槽\s*[:：]\s*(.+)$/m), n = m ? /^\d+$/.test(m[1].trim()) ? +m[1] : (m[1].match(/[A-Za-z]/g) || []).length : 0;
+    if (top) { it.sock = n || (it.exc && (it.props['品質'] || 0) <= 20 ? top + 1 : 0); it.more = it.sock > top; if (it.sock) it.work.push(`${it.sock} 個插槽`); } // 卓越卻沒有寫插槽數：品質沒超過 20%，就一定是多一孔
+  }
   if (/^weapon/.test(it.cat || '')) {
     const a = it.props['每秒攻擊次數'] || 0; it.dps = a ? { p: (it.props['物理傷害'] || 0) * a, e: ['元素傷害', '火焰傷害', '冰冷傷害', '閃電傷害', '混沌傷害'].reduce((s, k) => s + (it.props[k] || 0), 0) * a } : null;
   }
@@ -154,11 +161,12 @@ function plan(it) {
     if (it.cat === 'weapon.sceptre' && P['精魂']) eq.spirit = P['精魂'];
     if (it.dps && it.dps.p > 40) eq.pdps = it.dps.p; if (it.dps && it.dps.e > 40) eq.edps = it.dps.e;
   }
-  const build = (need, lo, hi, useEq, label) => {
+  const build = (need, lo, hi, useEq, label, lv = true) => {
     const q = { query: { status: { option: 'securable' }, stats: [], filters: { type_filters: JSON.parse(JSON.stringify(tf)) } }, sort: { price: 'asc' } };
     if (it.rarity === 'unique') { q.query.name = it.name; q.query.type = it.base; }
     else if (it.plain || !it.cat) q.query.type = it.base;
-    if (it.plain && it.ilvl) q.query.filters.type_filters.filters.ilvl = { min: it.ilvl >= 82 ? 82 : it.ilvl >= 75 ? 75 : null };
+    if (it.plain) { const t = q.query.filters.type_filters.filters, top = sockMax(it.cat), ql = it.props['品質'] || 0; if (lv && lvBand(it.ilvl)) t.ilvl = { min: lvBand(it.ilvl) };
+      if (top && ql > 20) t.quality = { min: lv ? ql - 2 : 21 }; if (top && it.more) q.query.filters.equipment_filters = { filters: { rune_sockets: { min: it.sock } } }; } // 市集設上限會把沒有品質、沒有孔的整批濾掉，所以上限由 similarity 篩
     if (need > 0) {
       const fs = [];
       // 市集的 explicit 條件已包含破裂、褻瀆、已工藝（實測），重複列會超過複雜度上限，還會一條算兩次
@@ -171,7 +179,8 @@ function plan(it) {
     out.push({ q, need, label });
   };
   if (it.rarity === 'unique') { if (n) build(n, .8, 1.3, false, '數值接近'); if (n > 3) build(Math.ceil(n * .6), .75, 1.4, false, '大部分接近'); build(0, 0, 0, false, '同名傳奇'); return out; }
-  if (!n) { build(0, .85, 0, true, it.plain ? '同基底' : '同部位'); return out; }
+  if (it.plain) { const w = [it.more ? `${it.sock} 孔` : '', (it.props['品質'] || 0) > 20 ? '高品質' : ''].filter(Boolean).join('、'); build(0, .85, 0, false, `同底材${w ? `・${w}` : ''}`); if (lvBand(it.ilvl) || (it.props['品質'] || 0) > 20) build(0, .85, 0, false, '不限物品等級', false); return out; }
+  if (!n) { build(0, .85, 0, true, '同部位'); return out; }
   build(n, .85, 1.3, true, `${n} 條全中`);
   if (n > 1) build(n - 1, .8, 1.4, true, `中 ${n - 1} 條`);
   if (n > 2) build(n - 2, .75, 1.5, true, `中 ${n - 2} 條`);
@@ -240,6 +249,10 @@ function similarity(it, item, idx) {
   if (it.cat === 'weapon.sceptre') add('精魂', it.props['精魂'], P['精魂']);
   if (it.dps) { add('物理每秒傷害', it.dps.p, ex.pdps); add('元素每秒傷害', it.dps.e, ex.edps); }
   const base = item.baseType === it.base || item.typeLine === it.base ? 1 : 0;
+  if (it.plain) { // 白裝沒有詞綴可比，改比插槽、品質、物品等級
+    const top = sockMax(it.cat), hs = (item.sockets || []).length, mq = it.props['品質'] || 0, hq = P['品質'] || 0; if (it.more || hs > top) add('插槽', it.sock, hs); if (mq > 20 || hq > 20) add('品質', mq, hq); if (it.ilvl) add('物品等級', it.ilvl, item.ilvl);
+    const okS = !top || (it.more ? hs === it.sock : hs <= top), okQ = !top || (mq > 20 ? hq >= mq - 2 : hq <= 20), okL = !it.ilvl || lvBand(item.ilvl) >= lvBand(it.ilvl); return { pct: 100 - (okS ? 0 : 50) - (okQ ? 0 : 25) - (okL ? 0 : 15) - (base ? 0 : 40), full: okS && okQ && okL && !!base, rows, props, list: R.list, craft: workOf(item) };
+  }
   return { pct: Math.round((on ? sum / on * .94 + base * .06 : .8 + base * .2) * 100), full: full && on > 0, rows, props, list: R.list, craft: workOf(item) };
 }
 /* poe2db 台服通貨交易所紀錄 → 1 個該通貨值多少（每小時） */
