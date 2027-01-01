@@ -22,6 +22,7 @@ export function transition(o,stage){
  delete o.review
  delete o.placed
  delete o.shotReward
+ delete o.shotIndex
 }
 export function finishRound(d,boss='skip'){
  const {o,s}=d
@@ -37,6 +38,7 @@ export function finishRound(d,boss='skip'){
  o.round++
  o.openRecorded=false
  s.hand=[]
+ o.locks=s.board.flatMap((c,i)=>c?.locked?[i]:[]) // 塌房紀錄要用：上一趟有保護的格子
  // Keep the last board as a reference for converted paths only. Locks expire.
  s.board=s.board.map(cell=>{
   if(!cell?.locked)return cell
@@ -58,6 +60,7 @@ export function audit(d){
  if(o.review)return o.review
  if(o.console){
   if(!o.rewards.length)return '沒讀到候選房。請拍到左側獎勵卡，或按「＋ 加入」。'
+  if(!Number.isInteger(o.shotIndex)||!o.shotReward||o.rewards[o.shotIndex]!==o.shotReward)return '先選這張圖裡點亮的獎勵卡，再核對亮格。'
   if(!o.slots.length)return '還沒有亮格。請選中獎勵卡再貼圖，或點棋盤上遊戲有亮的空格。'
   if(o.slots.some(i=>!Number.isInteger(i)||i<0||i>=81||b[i])||new Set(o.slots).size!==o.slots.length)return '亮格重複或已有房間，請重新核對。'
   if(o.rewards.some(id=>!restricted.includes(id))||o.rewards.filter(id=>id==='access').length>1)return '請核對候選房，皇家通道室最多一間。'

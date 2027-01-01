@@ -1,4 +1,3 @@
-import {liveKey} from './cycle.js'
 import {coord} from './engine.js'
 import {label,medalName} from './zh.js'
 import {roomMedallions} from './state.js'
@@ -14,8 +13,8 @@ export function drops(c){
 }
 export function advice(s,o,p,active){
  const target=o.target||'add',b=p.board,notes=[],rows=[]
- if(o.console)return {choices:p.choices,notes:[(liveKey(s.board)?'鑰匙房已經通了，先選這趟走得到的獎勵房。':'有皇家通道室就先選它，其他再挑你想要的。')+'每放一間就看一下亮格。亮格變了就重拍。'],rows}
- const usable=p.moves.length&&!p.reroll?roomMedallions(s,p):[]
+ if(o.console)return {choices:p.choices,notes:['先保留沒接通的獎勵房。新房現在接上，可能還沒領到就消失。每放一間都要看遊戲亮格，亮格變了就重拍。已開廟，先別用作用在房間的聖徽。'],rows,marks:[],stops:[]}
+ const usable=p.moves.length&&!p.reroll&&o.stage!=='run'&&o.stage!=='loot'?roomMedallions(s,p):[]
  const marks=[],stops=[]
  for(const [n,item] of s.inventory.entries()){
   const move=p.spend?.find(m=>m.n===n)
@@ -36,6 +35,6 @@ export function advice(s,o,p,active){
   if(pool.includes(target)){hits.push(name);stops.push(i)}
   rows.push((pool.includes(target)?'★ ':'')+name+'　'+pool.map(k=>medalName(k).split('・')[0].replace('聖徽','')).join('、'))
  }
- notes.push('想找'+medalName(target)+(hits.length?'，順路打有黃箭頭的房間。':'，目前沒看到哪間會掉。'))
+ notes.push('想找'+medalName(target)+(hits.length?'，可順路打黃箭頭的房間。':'，目前沒有符合的提示。')+'掉落會受天賦影響，箭頭僅供參考。')
  return {notes,rows,marks,stops}
 }

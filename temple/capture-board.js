@@ -21,32 +21,37 @@ function diamondFraction({ w, h, pixels }, cx, cy, dx, dy, inner, match) {
 
 // Inspect the border as well as the fill. Only the user can confirm which
 // card owns these highlights. A hover alone must never authorise a move.
+// The lighting of all six frames rises together. Find the distinct outer
+// gold halo, rejecting duplicate halos, a partial tray or ordinary gold trim.
+function selectedCard(image,hand){
+  if(!hand?.positions?.length||hand.partial)return -1
+  const gold=(r,g,b)=>r>135&&g>90&&b<g*.8
+  const scores=hand.positions.map(({x,y,size},i)=>({
+    i,score:diamondFraction(image,x,y,size*.64,size*.55,.77,gold)??0
+  })).sort((a,b)=>b.score-a.score)
+  const top=scores[0],runner=scores[1]?.score??0
+  return top.score>.11&&top.score-runner>.055&&top.score>runner*1.65?top.i:-1
+}
 export function readHighlights(image,geometry,board,hand,hidden=[],consoleMode=false){
   const cells=[]
   if(!geometry||!board||(!hand&&!consoleMode))return {cells,selected:-1}
   const {x,y,dx,dy}=geometry
-  const gold=(r,g,b)=>r>135&&g>90&&b<g*.8
-  const selected=(hand?.positions||[]).flatMap(({x,y,size},i)=>
-    diamondFraction(image,x,y,size*.64,size*.55,.58,gold)>.05?[i]:[])
+  const selected=selectedCard(image,hand)
   const green=(r,g,b)=>g>=21&&g>r+7&&g>b+7
   for(let i=0;i<81;i++){
-    if(board[i]!=null||hidden.includes(i)||(!consoleMode&&!adj[i].some(j=>board[j])))continue
+    if(board[i]!==null||hidden.includes(i)||(!consoleMode&&!adj[i].some(j=>board[j])))continue
     const cx=x+(i%9-Math.floor(i/9))*dx,cy=y+(i%9+Math.floor(i/9))*dy
     const edge=diamondFraction(image,cx,cy,dx*.99,dy*.99,.71,green)
     const fill=diamondFraction(image,cx,cy,dx*.81,dy*.81,0,green)
     if(edge>.085||fill>.08)cells.push(i)
   }
-  return {cells,selected:!hand?.partial&&selected.length===1?selected[0]:-1}
+  return {cells,selected}
 }
 
 export function pathConflicts(image, geometry, board, hand) {
   if (!board || !hand || hand.partial || !hand.items.some((c) => c?.id === 'path')) return {}
-  const gold = (r, g, b) => r > 135 && g > 90 && b < g * 0.8
-  const selected = hand.positions.flatMap(({ x, y, size }, i) =>
-    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold) > 0.05 ? [i] : [],
-  )
-  const card = hand.items[selected[0]]
-  if (selected.length !== 1 || card?.id !== 'path') return {}
+  const card = hand.items[selectedCard(image,hand)]
+  if (card?.id !== 'path') return {}
   const { x, y, dx, dy } = geometry
   const active = reachable(board)
   const green = (r, g, b) => g > r + 6 && g > b + 7
@@ -184,7 +189,7 @@ function calibrate(image, x, y, dx, dy) {
   const floor = shadows[Math.floor(shadows.length * 0.14)]
   const border = highlights[Math.floor(highlights.length * 0.018)]
   const scale = (border - floor) / 82
-  if (scale > 0.5 && scale < 1.7 && floor < 26) lighting.set(image, { floor, scale })
+  if (scale > 0.5 && scale < 2.25 && floor < 26) lighting.set(image, { floor, scale })
   else lighting.delete(image)
 }
 

@@ -38,7 +38,9 @@ export function disconnected(board, active = reachable(board)) {
   return board.flatMap((c, i) => (!active.has(i) && needsConnection(c) ? [i] : []))
 }
 export function exposedRewards(board, active = reachable(board)) {
-  return [...active].filter((i) => restricted.includes(board[i].id) && !board[i].locked)
+  // A manually recorded lock is no evidence that a reachable restricted
+  // room will survive the end of this run. Never suppress the loot alert.
+  return [...active].filter((i) => restricted.includes(board[i].id))
 }
 export const atziriDoor = 4
 export function royalAtRisk(board, active = reachable(board)) {
@@ -107,7 +109,7 @@ export function afterRun(
     const trigger = active.has(i) && device(c)
     if (trigger) avoid.push(i)
     const spy = spies.length === 1 && spies[0] === i
-    if (!c.locked && (reward || spy || (trigger && used.includes(i)))) losses.push(i)
+    if (reward || (!c.locked && (spy || (trigger && used.includes(i))))) losses.push(i)
     return c.locked ? { ...c, locked: false } : c
   })
   if (losses.length) resolveLosses(next, losses)
@@ -513,7 +515,7 @@ function lastingValue(board, active, rules) {
   let expires = false
   for (const i of active) {
     if (board[i].id === 'spymaster') spyCount++
-    if (restricted.includes(board[i].id) && !board[i].locked) expires = true
+    if (restricted.includes(board[i].id)) expires = true
   }
   if (!expires && spyCount < 2) return current + loot
   const projected = afterRun(board, rules, active)
@@ -1049,7 +1051,7 @@ function upgradeOrder(room) {
   return 2
 }
 
-function applyUpgrade(board, i, cap) {
+export function applyUpgrade(board, i, cap = 3) {
   const next = board.slice()
   next[i] = { ...board[i], t: board[i].t + 1, upgraded: true }
   return upgradeOrder(board[i]) < 2 ? adjustTiers(board, next, cap) : next

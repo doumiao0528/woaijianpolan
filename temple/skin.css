@@ -1,0 +1,80 @@
+/* 我愛撿破爛：版面和 App 主視窗統一。圓角只有三種：卡片 12、按鈕輸入框 9、小標籤 6；控制項高 34 */
+html{font:14px/1.5 "Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--gold:#ffe08a;--mint:#8fe6a6;--line:#343c45;--muted:#a9b3bd}
+body{background:#14171b}
+*{scrollbar-width:auto!important;scrollbar-color:auto!important}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-thumb{background:#4b545e;border-radius:4px}::-webkit-scrollbar-thumb:hover{background:#5b6672}
+.wrap{max-width:1560px;width:auto;margin:0 auto;padding:0 16px}
+input[type=checkbox]{accent-color:#28c45a;flex:none}
+
+/* 頁首：同主視窗的底線分頁 */
+header{background:#1c2126;border-color:#343c45}
+.bar{min-height:56px;gap:12px;flex-wrap:nowrap}.bar>img{width:30px}
+.brand{font:700 17px/1.3 inherit;font-family:inherit;color:#ece8de;letter-spacing:0;white-space:nowrap}.brand small{font:12px/1.4 inherit;font-family:inherit;letter-spacing:0;color:#a9b3bd}
+nav{margin-left:28px;align-self:stretch;align-items:stretch;gap:0;flex-wrap:nowrap}
+nav button,nav button.sel{padding:0 18px;border-bottom:3px solid transparent;border-top:3px solid transparent;color:#a9b3bd;white-space:nowrap}
+nav button:hover:not(:disabled){background:transparent;color:#fff;border-color:transparent}
+nav button.sel,nav button.sel:hover:not(:disabled){background:transparent;color:#fff;font-weight:700;border-bottom-color:#28c45a;border-top-color:transparent}
+.byline{font-size:13px;line-height:1.5;white-space:nowrap}.byline strong{font-size:14px}.byline span{font-size:13px}.byline small{font-size:12px}
+
+/* 按鈕和輸入框 */
+button,select,input:not([type=checkbox]){border-radius:9px;min-height:34px;padding:0 12px;transition:background-color .16s,border-color .16s,color .16s}
+button:hover:not(:disabled){background:#333c45;border-color:#5b6672;color:#fff}
+button.sel{background:#1f7a3c;border-color:#28c45a;color:#fff}button.sel:hover:not(:disabled){background:#258f47;border-color:#28c45a}
+button.accent,.ledger button.ld-primary,.ts-shot #ts-confirm,.ts-shot #ts-run,.ts-shot:has(#ts-run) #ts-save{background:#1f7a3c;border-color:#1f7a3c;color:#fff;font-weight:700}
+button.accent:hover:not(:disabled),.ledger button.ld-primary:not(:disabled):hover,.ts-shot #ts-confirm:hover:not(:disabled),.ts-shot #ts-run:hover:not(:disabled){background:#258f47;border-color:#258f47;color:#fff}
+.ts-shot:has(#ts-run) #ts-confirm{background:#262d34;border-color:#46515b;color:#ece8de}
+button.accent:disabled,.ts-shot #ts-confirm:disabled,.ts-shot #ts-run:disabled{opacity:1;background:#26392c;border-color:#26392c;color:#9db0a2}
+button.danger{color:#ffc4b6;border-color:#7a4238;background:#35211e}
+select,input:not([type=checkbox]){background:#0d0f12;border-color:#343c45}select:hover,input:not([type=checkbox]):hover{border-color:#5b6672}
+#form input[type=number],#form label input[type=number]{height:34px;padding:0 10px}#form label:has(input[type=number]){line-height:34px;margin:8px 0}
+#form>select,#form label>select,#form .choiceRow select{width:100%}
+summary{font-weight:700}
+
+/* 三欄 */
+.top{margin:14px 0 12px;gap:8px}#modes button{padding:0 16px;font-weight:700;font-size:14px}.group button{font-size:14px}
+#round{margin:0 0 12px;padding:8px 8px 8px 14px;background:#1c2126;border-radius:12px;min-height:52px}#round button{padding:0 12px}#round .track span{padding:4px 9px;border-radius:6px}
+.grid{gap:12px}.panel{padding:14px;border-radius:12px}.panel h2{display:flex;align-items:center;gap:9px;font-size:16px;line-height:34px}
+.panel h2 em{display:grid;place-items:center;width:24px;height:24px;padding:0;border-radius:50%;background:#1d2a21;border:1px solid #35593f;color:#8fe6a6;font:700 13px/1 inherit;font-family:inherit}
+#drop{margin:10px 0 12px;padding:10px;background:#14171b;border-radius:12px}#drop button{width:100%}#drop p{margin:8px 0 0}
+kbd{background:#333c45;border-radius:6px;padding:1px 6px;color:#fff;font:inherit;font-size:13px}
+.opts .row button{padding:0 10px;min-height:30px;font-size:13px}.opts .row{margin:10px 0 6px}.opts .row h3{margin:0;line-height:30px}
+.tray button,.choices button{padding:3px 8px;min-height:36px}
+.key{justify-content:center;gap:6px 22px;font-size:13px;margin-top:6px}
+.map .row{gap:8px}.map{background:#171b1f}
+.box,.call,.warning,.error,.loop,.safeRoad,#waySettings,.verify,.firstSteps,.runOrder,.ledger .ld-goal,#guide .repairTip{border-radius:9px;border:1px solid #343c45;padding:10px 12px}
+.call{border-color:#35593f;color:#c9efd3}.warning,.verify,.loop.waiting{border-color:#5d5533}.verify.green{border-color:#35593f}.error{border-color:#7a4238}
+.runOrder{border-color:#35593f;border-radius:12px;padding:14px}.runOrder b{letter-spacing:0}.quickExit{background:#1d2a21}
+.runOrder[data-boss="wait"],.runOrder[data-boss="skip"]:not(.quickExit){border-color:#5d5533}.runOrder[data-boss="queen"]{border-color:#58497a}
+.loop,#waySettings,.safeRoad{margin:8px 0 0}#waySettings{min-height:42px}
+.steps{gap:6px}.steps button{padding:8px 10px;min-height:52px;background:#1c2126;border-color:#343c45}.steps button.sel{background:#1d2a21;border-color:#35593f}.steps button:hover:not(:disabled),.steps button.sel:hover:not(:disabled){background:#262d34;border-color:#5b6672}.steps button.sel span{color:#fff}
+.steps i{font-family:inherit}.quickExit li:before{font-family:inherit;color:#06250f}
+#board .num{font-family:inherit}#board .cell:hover polygon,#board .cell:focus polygon,#board .lit polygon{stroke-width:3}
+#notice{border-radius:9px;background:#eef6ef;border:0;color:#14251a;font-weight:700;padding:10px 16px}
+footer{padding:16px 0 18px}
+
+/* 其他三頁：同一個寬度、同一個起點 */
+#profits,#totals,#guide{max-width:1120px;margin:14px auto 0}
+.ledger,.statsBox,#guide article{background:#171b1f;border:1px solid #343c45;border-radius:12px;padding:18px;margin:0 0 12px;max-width:none}
+.ledger h2,.statsBox h2{font-size:18px;line-height:34px;letter-spacing:0;color:#ece8de}.ledger h3{letter-spacing:0}#guide h2{font-size:16px;color:#ece8de}
+.ledger button{min-height:34px;padding:0 12px;border-radius:9px}.ledger input{border-radius:9px}.ledger .ld-grid input{height:36px;padding:0 10px;font-size:14px;border-color:#343c45}
+.ledger .ld-tracks{gap:10px;margin:12px 0}.ledger .ld-tracks button{padding:10px 14px;border-color:#343c45;border-radius:12px}.ledger .ld-tracks button[aria-pressed=true]{border-color:#35593f}.ledger .ld-tracks strong{font-size:22px}
+.ledger .ld-goal{border-color:#5d5533;background:#25231a}.ledger .ld-panel{border-radius:12px;padding:14px;margin-top:12px}
+.ledger button:not(:disabled):hover,.ledger button:focus-visible{outline:0}.ledger button:focus-visible{outline:2px solid #8fe6a6}
+.statsBox .totals{gap:10px;margin:12px 0}.statsBox .totals>div{padding:12px 14px;border-radius:9px;border:1px solid #343c45;font-size:13px}.statsBox strong{font-size:22px;margin-top:2px;color:#fff}
+.statsBox table{table-layout:fixed;margin:12px 0;font-size:14px;font-variant-numeric:tabular-nums}.statsBox :is(td,th){padding:9px 10px}.statsBox th{color:#a9b3bd;font-weight:400;font-size:13px}.statsBox :is(td,th):first-child{color:#ece8de}.statsBox th:first-child{color:#a9b3bd}
+.statsBox p{margin:6px 0;font-size:13px;color:#a9b3bd}
+.falls{display:grid;gap:0}.falls>div{padding:9px 10px;border-bottom:1px solid #343c45}.falls b{color:#ffe08a;margin-right:10px}.falls span{color:#a9b3bd;font-size:13px}.falls p{color:#ece8de;margin:3px 0 0}
+
+/* 對話框 */
+#edit,dialog.ts-shot{border-radius:12px;border-color:#46515b}#edit{padding:18px}
+.ts-shot header strong{letter-spacing:0;font-size:17px;color:#ece8de}.ts-shot header,.ts-shot footer{padding:10px 16px}
+.ts-shot button,.ts-shot select{border-radius:9px;min-height:34px;padding:0 12px}.ts-shot header button{min-height:34px;padding:0 10px}.ts-shot #ts-marks button{min-height:0;padding:0;border-radius:50%}.ts-shot #ts-pending button{min-height:28px;padding:0 8px}
+.ts-shot .ts-body{padding:14px 16px;gap:16px}.ts-shot .ts-hint{margin:0 0 10px;border:0;padding:0;color:#a9b3bd}
+#ts-greenBox{border-radius:12px;padding:12px}#ts-greenBox select,.ts-shot .ts-slot select{width:100%}
+.ts-shot .ts-slot{grid-template-columns:18px 34px minmax(0,1fr)}.ts-shot .ts-slot .pathIcon{width:18px;height:16px}
+.ts-shot #ts-status:not(:empty),.ts-shot #ts-pending:has(button){font-size:14px}.ts-shot #ts-status:not(:empty){margin-top:12px}
+.ts-shot #ts-edit{border-radius:12px;background:#1c2126}.ts-shot #ts-confirm,.ts-shot #ts-save{font-size:14px}
+@media(max-width:1100px){.byline small{display:none}nav{margin-left:8px}nav button,nav button.sel{padding-inline:11px}}
+@media(max-width:865px){.bar{flex-wrap:nowrap;justify-content:flex-start}.byline{display:none}.brand small{display:none}nav{margin-left:auto}}
+html{scrollbar-gutter:stable}input[type=checkbox]{margin-left:0}:is(.box,.warning,.call)>h3:first-child{margin-top:0}
+.box:has(>h3:first-child){padding-top:12px}

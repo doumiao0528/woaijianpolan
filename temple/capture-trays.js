@@ -314,11 +314,6 @@ export function readTrays(image, geometry, templates, bestMatch, consoleMode=fal
           const mask = pathMask(image, position)
           return mask ? tile('path', 1, mask) : null
         })
-  if (consoleMode) {
-    // Keep unread slots so the review does not shift or merge duplicated offers.
-    const hand = cards.length ? { items:cards, partial:partialHand, positions:cardSlots } : null
-    return { hand, inventory:null }
-  }
   function readMedallion({ x, y, size }) {
     const dx = size / 1.82
     const sizes = [1.74, 1.8, 1.86, 1.92, 1.98].map((r) => r * dx)
@@ -336,7 +331,8 @@ export function readTrays(image, geometry, templates, bestMatch, consoleMode=fal
   const slots = medallionFrames(image, geometry, readMedallion)
   const inventory = slots.map(readMedallion)
   return {
-    hand: tray(cards, cardSlots, partialHand),
+    // A visible but unreadable hand is never proof that a run is in progress.
+    hand: cards.length ? {items:cards,partial:partialHand,positions:cardSlots} : null,
     inventory: tray(inventory, slots, incompleteBag(image, geometry, slots)),
   }
 }

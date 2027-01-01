@@ -9,7 +9,7 @@ const FALLBACK = { divine: 1, chaos: 1 / 30.7, exalted: 1 / 728, chance: 1 / 21.
 let win, S = null, collapsed = false, bigBounds = null, iconPos = null, openedAt = null, job = 0, last = null, dragT = null;
 app.setPath('userData', path.join(app.getPath('appData'), '豆苗查價')); // 改名後沿用原本的設定
 const VER = require('./package.json').version;
-const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto', weak: '', soft: false, ck: false };
+const OPT = { dim: true, dimSec: 15, dimTo: 45, unit: 'auto', weak: '', soft: false, ck: false, gd: false };
 const opt = () => ({ ...OPT, ...((load('settings.json') || {}).opt || {}) });
 const mk = new Map(); // 通貨行情快取
 const file = n => path.join(app.getPath('userData'), n);
@@ -251,16 +251,17 @@ async function ovShow(p) {
   ov.wait = !!p.wait;
   const n = v => Math.round(v * k * 10) / 10, esc = s => String(s).slice(0, 60).replace(/[<>&"]/g, '');
   const html = msg ? `<div class="c"><div class="m" style="font-size:${n(26)}px"><img src="${faceSrc()}">${esc(p.msg)}</div></div>` : p.rows.slice(0, 40).map(x => `${x.best ? `<div class="f" style="left:${n(64)}px;width:${n(664)}px;top:${n(x.y - 27)}px;height:${n(54)}px"></div>` : ''}<div class="l ${/^(hi|mid|lo|n|w)$/.test(x.c) ? x.c : ''}${x.best ? ' best' : ''}" style="left:${n(p.well ? 1200 : 796)}px;top:${n(x.y)}px;font-size:${n(22)}px">${x.best ? '<i>最值</i>' : ''}${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ''}</div>`).join('');
-  await ov.webContents.executeJavaScript(`document.body.innerHTML=${JSON.stringify(html)};0`).catch(() => {}); clearTimeout(ovT); if (msg) ovT = setTimeout(ovHide, 2500);
+  await ov.webContents.executeJavaScript(`document.body.innerHTML=${JSON.stringify(html)};0`).catch(() => {}); clearTimeout(ovT); if (msg) ovT = setTimeout(ovHide, p.msg === '正在看畫面…' ? 2e4 : 2500);
 }
 let ovQ = Promise.resolve(); ipcMain.handle('scanshow', (_, p) => { ovQ = ovQ.then(() => p ? ovShow(p) : ovHide()).catch(() => {}); return ovQ; });
 async function scan() {
   if (ovBusy) return; ovBusy = true; const shown = !!ov;
   try { ovD = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); const f = ovD.scaleFactor, sz = { width: Math.round(ovD.size.width * f), height: Math.round(ovD.size.height * f) }; let img;
-    const mine = !collapsed && win.isVisible() && win.getBounds().x < ovD.bounds.x + ovD.bounds.height * 1.16 ? win.getOpacity() : 0; // 自己的視窗擋到清單就先透明一下
+    const mine = win.isVisible() && screen.getDisplayMatching(win.getBounds()).id === ovD.id ? win.getOpacity() : 0; // 自己的視窗擋到清單就先透明一下
     if (ov && !ov.isDestroyed()) ov.setOpacity(0); if (mine) win.setOpacity(0); if (shown || mine) await sleep(90);
     try { if (process.env.PRICE_SHOT) img = nativeImage.createFromPath(process.env.PRICE_SHOT); else { const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: sz }); const s = l.find(x => x.display_id === String(ovD.id)) || l[0]; img = s && s.thumbnail; } } finally { if (mine) win.setOpacity(mine); if (ov && !ov.isDestroyed()) ov.setOpacity(1); }
     if (!img || img.isEmpty()) { await ovShow({ msg: '抓不到畫面，遊戲請用「無邊框視窗」' }); return; }
+    shotImg = img; setTimeout(() => { if (shotImg === img) shotImg = null; }, 15e3); if ((ov && !ov.isDestroyed() && ov.kind === 'tp' || Date.now() - tpAt < 3e5) && await tLive(img).catch(() => false)) { shotImg = null; return; }
     const a = img.getSize(), c = img.crop({ x: 0, y: 0, width: Math.min(a.width, Math.round(a.height * .87)), height: a.height }), g = c.getSize(); say('scan', { w: g.width, h: g.height, buf: c.toBitmap(), shown });
   } catch { await ovShow({ msg: '抓不到畫面，再按一次 F10' }); } finally { ovBusy = false; }
 }
@@ -270,32 +271,105 @@ let aTree = null; ipcMain.handle('atree', () => aTree || (aTree = JSON.parse(req
 let tSes = null; function tSession() { if (tSes) return tSes; const s = session.fromPartition('persist:temple'), F = JSON.parse(require('zlib').brotliDecompressSync(Buffer.from(Engine.TEMPLE, 'base64')).toString('utf8'));
   s.protocol.handle('temple', q => { const n = decodeURIComponent(new URL(q.url).pathname).slice(1) || 'index.html', x = Object.hasOwn(F, n) ? F[n] : null, t = n.split('.').pop(); return x === null ? new Response('', { status: 404 }) : new Response(t === 'webp' ? Buffer.from(x, 'base64') : x, { headers: { 'Content-Type': TM[t] + (t === 'webp' ? '' : '; charset=utf-8') } }); });
   s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(temple|blob|data|devtools):/.test(d.url) })); s.setPermissionRequestHandler((_, k, cb) => cb(false)); return tSes = s; }
-ipcMain.handle('temple', () => { try {
-  if (tw && !tw.isDestroyed()) { if (tw.isMinimized()) tw.restore(); tw.show(); setCollapsed(true); return true; }
+let tLoad = null, tIdle = 0;
+function tMake() { // 隱藏的規劃視窗：F10 用它讀圖和計算；按「打開完整版」才顯示
   const a = screen.getDisplayMatching(win.getBounds()).workArea, w = Math.min(1500, Math.round(a.width * .94)), h = Math.min(980, Math.round(a.height * .94)), ses = tSession();
-  tw = new BrowserWindow({ width: w, height: h, x: a.x + ((a.width - w) >> 1), y: a.y + ((a.height - h) >> 1), minWidth: 760, minHeight: 520, title: '神廟規劃', icon: path.join(__dirname, 'icon.ico'), autoHideMenuBar: true, backgroundColor: '#091216', show: false, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  const me = tw, k = globalShortcut.register(TKEY, once(tShot)); me.on('unresponsive', () => log('神廟規劃沒有回應')); me.removeMenu(); me.webContents.on('will-navigate', e => e.preventDefault()); me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  me.once('ready-to-show', () => { me.show(); setCollapsed(true); }); me.on('closed', () => { if (k) globalShortcut.unregister(TKEY); tw = null; if (win && !win.isDestroyed()) setCollapsed(false); }); me.loadURL('temple://app/index.html' + (k ? '' : '#manual')); return true;
-} catch (e) { return false; } });
+  const me = tw = new BrowserWindow({ width: w, height: h, x: a.x + ((a.width - w) >> 1), y: a.y + ((a.height - h) >> 1), minWidth: 760, minHeight: 520, title: '神廟規劃', icon: path.join(__dirname, 'icon.ico'), autoHideMenuBar: true, backgroundColor: '#14171b', show: false, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  me.on('unresponsive', () => log('神廟規劃沒有回應')); me.removeMenu(); me.webContents.on('will-navigate', e => e.preventDefault()); me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  me.on('closed', () => { if (tw !== me) return; const seen = me.seen; if (me.key) globalShortcut.unregister(TKEY); tw = null; tLoad = null; if (seen && win && !win.isDestroyed()) setCollapsed(false); });
+  const go = n => me.loadURL('temple://app/index.html').catch(async e => { if (me.isDestroyed()) throw e; log('神廟規劃載入失敗，' + (n ? '再試一次' : '先關掉')); if (!n) { me.destroy(); throw e; } await sleep(400); return go(n - 1); });
+  tLoad = go(2); return tLoad; } // 偶爾會載入失敗：自動重試，還是不行就關掉，下次按 F10 重新開
+function tFront() { if (tw.isMinimized()) tw.restore(); if (!tw.seen) { tw.seen = true; tw.key = globalShortcut.register(TKEY, once(tShot)); if (!tw.key) tw.webContents.executeJavaScript("document.querySelector('#drop p').innerHTML='快捷鍵被占用。請按 <kbd>Win + Shift + S</kbd><br>框住整個遊戲，再回來按 <kbd>Ctrl V</kbd>'").catch(() => {}); } tw.show(); setCollapsed(true); }
+ipcMain.handle('temple', async () => { try { if (!tw || tw.isDestroyed()) tMake(); await tLoad; ovHide(); tFront(); return true; } catch (e) { return false; } });
+/* ---- F10 看神廟：讀一次畫面，把每一步直接標在遊戲上，不用切視窗。只標示，不幫忙點 ---- */
+let tpNext = null, tpBad = 0, tpAt = 0, shotImg = null;
+const plain = t => String(t || '').replace(/看這幾格[\s\S]*$/, '').replace(/\s*[A-I][1-9]\s*/g, '').replace(/再截圖/g, '再按 F10').replace(/，再匯入新截圖/g, '，再按 F10');
+async function tPaste(img) { await tw.webContents.executeJavaScript(`(async () => { const m = document.querySelector('dialog[open]'); if (m && !m.onpaste) { const x = m.querySelector('[data-back]'); x ? x.click() : m.close(); await new Promise(r => setTimeout(r, 80)); } const t = document.querySelector('[data-tab="build"]'); if (document.getElementById('build').hidden) t.click(); const u = Uint8Array.from(atob('${img.toPNG().toString('base64')}'), c => c.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([u], 'temple.png', { type: 'image/png' })); (document.querySelector('dialog[open]') || document).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`); }
+async function tLive(img) { // 回傳 false＝畫面上沒有神廟主控台
+  const was = ov && !ov.isDestroyed() && ov.kind === 'tp';
+  if (!was) await ovShow({ msg: '正在看畫面…' }).catch(() => {}); else ov.webContents.executeJavaScript("{const t=document.getElementById('next');if(t){t.className='s';t.textContent='正在核對…'}};0").catch(() => {});
+  if (!tw || tw.isDestroyed()) tMake(); await tLoad; clearTimeout(tIdle); tIdle = setTimeout(() => { if (tw && !tw.isDestroyed() && !tw.seen) tw.destroy(); }, 6e5);
+  const r = await Promise.race([sleep(4e4).then(() => ({ problem: 'slow' })), tw.webContents.executeJavaScript(`(async () => { const u = Uint8Array.from(atob('${img.toPNG().toString('base64')}'), c => c.charCodeAt(0)); return await liveShot(new File([u], 'temple.png', { type: 'image/png' })); })()`)]);
+  const p = r && r.problem; if (p === 'noboard') { tpAt = 0; ovHide(); return false; } tpAt = Date.now(); if (!collapsed) setCollapsed(true);
+  if (p) { const n = { blank: '抓不到畫面，遊戲請用「無邊框視窗」', sacrificial: '有紅色獻祭卡，先在遊戲裡處理，再按 F10', busy: '還在算，等一下', slow: '這次算太久了，再按一次 F10', error: '這次沒讀成功，再按一次 F10' }[p]; if (n) { ovHide(); await ovShow({ msg: n }); return true; }
+    if (p === 'solve' || p === 'pick' || p === 'access') tpBad = 0; else if (++tpBad >= 2 && !process.env.PRICE_NOWIN) { tpBad = 0; ovHide(); tFront(); await tPaste(img); return true; } await tpShow(r, img.getSize()); return true; }
+  tpBad = 0; if (r.event === 'wait' && !was) r.event = 'back'; await tpShow(r, img.getSize()); return true;
+}
+const TPCSS = `.b{position:absolute;background:#14171bf2;border:1.5px solid #35593f;border-radius:.7em;color:#ece8de;line-height:1.45}.b b{font-weight:700}.b p{margin:0}.b .s{color:#a9b3bd;font-size:.86em}.b .y{color:#ffe08a}.b .r{color:#ffab99}.b .g{color:#8fe6a6}
+.n{display:flex;align-items:center;gap:.7em;padding:.5em 1em .5em .6em;transform:translateX(-50%);width:max-content;box-shadow:0 .3em 1.2em #000a}.n .c{display:grid;place-items:center;min-width:3em;height:2.3em;padding:0 .5em;border-radius:.5em;background:#28c45a;color:#06250f;font-weight:800;font-size:1.1em}.n.w{border-color:#5d5533}.n.w .c{background:#ffe08a;color:#2a2204}.n.x{border-color:#7a4238}.n.x .c{background:#ff8b78;color:#33100a}.n .i{width:2.5em;height:2.3em;flex:none}.n b{font-size:1.16em}.n.long{white-space:normal;width:max-content}
+.pl{padding:.6em .8em}.pl .t{display:flex;justify-content:space-between;gap:.6em;font-weight:700;color:#8fe6a6;margin-bottom:.25em}.pl .t i{font-style:normal;color:#a9b3bd;font-weight:400}.pl ol{list-style:none;padding:0;margin:0}.pl li{display:flex;align-items:center;gap:.5em;height:1.95em;color:#a9b3bd;padding:0 .3em;border-radius:.4em}.pl li.now{color:#fff;font-weight:700;background:#1f7a3c55}.pl li.ok{color:#8fe6a6}.pl li.ok img,.pl li.ok svg{opacity:.5}.pl em{font-style:normal;font-weight:800;width:1.5em;height:1.5em;line-height:1.5em;text-align:center;border-radius:50%;background:#333c45;color:#c0c9d1;font-size:.86em;flex:none}.pl .now em{background:#28c45a;color:#06250f}.pl .ok em{background:#1f7a3c;color:#fff}.pl li svg,.pl li img,.pl li i{width:1.8em;height:1.7em;flex:none}.pl p{margin-top:.35em}.pl small{margin-left:auto;font-weight:400;font-size:.84em;color:#ffe08a}.pl .ok small{display:none}.pl li.w{height:auto;align-items:flex-start;padding:.22em .3em;color:#ece8de}.pl li.w em{background:#1f7a3c;color:#fff;margin-top:.05em}
+
+.chip{display:none;align-items:center;gap:.5em;padding:.25em .9em .25em .35em;border-radius:1.4em;white-space:nowrap}.chip img{width:1.8em;height:1.8em}.chip i{font-style:normal;color:#a9b3bd;font-size:.86em;margin-left:.3em}body.mini .chip{display:flex}body.mini>svg,body.mini>.b:not(.chip){display:none}
+@keyframes out{0%{opacity:0;transform:translateX(-50%) scale(.9)}12%,80%{opacity:1;transform:translateX(-50%)}100%{opacity:0;transform:translateX(-50%)}}@keyframes in{from{opacity:0}to{opacity:1}}@keyframes pop{0%{opacity:0;transform:scale(.4)}18%{opacity:1;transform:scale(1.12)}28%,80%{opacity:1;transform:none}100%{opacity:0}}.first{animation:out 1.3s both}.then{animation:in .25s 1.25s both}.pop{animation:pop 1.3s both;transform-box:fill-box;transform-origin:center}`;
+// F9：標示縮成小圖示，不會整個消失；再按一次回來
+function tpMin(v) { ov.min = v; ov.born = Date.now(); ov.webContents.executeJavaScript(`document.body.classList.toggle('mini',${v});0`).catch(() => {}); }
+async function tpShow(r, sz) {
+  const G = r.geo, D = ovD.bounds; if (!G) { ovHide(); return ovShow({ msg: '棋盤被東西擋住了，關掉提示框再按 F10' }); }
+  const k = D.width / G.width, g = G.g, u = g.dx * k / 52, esc = s => String(s).slice(0, 130).replace(/[<>&"]/g, ''), f = v => Math.round(v * 10) / 10, at = i => [(g.x + (i % 9 - Math.floor(i / 9)) * g.dx) * k, (g.y + (i % 9 + Math.floor(i / 9)) * g.dy) * k], dx = g.dx * k, dy = g.dy * k, X = g.x * k, Y = g.y * k;
+  const dia = (x, y, w, h, a) => `<path d="M${f(x)} ${f(y - h)}L${f(x + w)} ${f(y)}L${f(x)} ${f(y + h)}L${f(x - w)} ${f(y)}Z" ${a}/>`;
+  const road = (m, w, c) => [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b], j) => m & 1 << j ? `<path d="M0 0L${f(a * w)} ${f(b * w * .86)}" stroke="${c}" stroke-width="${f(w * .34)}" stroke-linecap="round"/>` : '').join('');
+  const ic = (s, c = '') => s.mask ? `<svg class="${c}" viewBox="-24 -22 48 44">${dia(0, 0, 22, 20, 'fill="#10181b" stroke="#af8b48" stroke-width="2"')}${road(s.mask, 11, '#ffdb88')}</svg>` : s.img ? `<img class="${c}" src="${s.img}">` : `<i class="${c}"></i>`;
+  const q = r.problem, s = q || r.run ? null : r.cur, L = r.list || [], N = L.length, no = L.findIndex(x => !x.done) + 1, nm = l => (l || []).map(x => x.name).join('、'), left = [...new Set(r.left || [])].map(esc).join('、'), o = r.order || {};
+  let svg = '', ban = '', first = '', list = '', todo = []; const note = (c, cls, html, icon = '', x = '') => `<div class="b n ${cls} ${x}" style="left:${f(X)}px;top:${f(Math.max(4, Y - 2.3 * dy))}px;max-width:${f(10.3 * dx)}px"><span class="c">${c}</span>${icon}<div>${html}</div></div>`;
+  if (q) { for (const i of (r.cells || []).slice(0, 81)) { const [x, y] = at(i); svg += dia(x, y, dx * .9, dy * .9, `fill="none" stroke="#ff8b78" stroke-width="${f(3 * u)}"`); }
+    for (const [l, n] of [[G.hand, r.cards], [G.inventory, r.meds]]) for (const n1 of n || []) { const c = l[n1]; if (c && c.x) svg += dia(c.x * k, c.y * k, c.size * .5 * k, c.size * .45 * k, `fill="none" stroke="${q === 'access' ? '#28c45a' : '#ff8b78'}" stroke-width="${f(4 * u)}"`); }
+    const many = (r.cells || []).length > 20; ban = q === 'access' ? note('獎勵', '', '<b>先點「皇家通道室」，再按 F10</b><p class="s">下趟打女王要用，這間一定要放</p>') : q === 'pick' && r.rw && r.rw.access ? note('選放', '', '<b>想再放，就點一張卡讓格子亮起來，再按 F10</b><p class="s">每張都沒有亮格，就是放完了：關掉主控台，領完獎勵離開</p>') : q === 'pick' ? note('選房', '', '<b>先點一張獎勵卡，讓能放的格子亮起來</b><p class="s">有皇家通道室就先點它，再按 F10</p>') : q === 'solve' ? note('等等', 'x', `<b>先別放</b><p class="s">${esc(plain(r.msg) || '這手牌算不出安全的位置。')}</p>`, '', 'long') : note('?', 'x', `<b>${q === 'cards' ? '紅框的牌看不清楚' : q === 'cells' ? `紅框的 ${r.cells.length} 格看不清楚` : '這次沒讀清楚'}</b><p class="s">${many ? '棋盤可能被別的視窗擋住了。' : ''}把滑鼠移到棋盤外面，再按一次 F10</p>`); }
+  else if (r.run) ban = note('進行中', '', `<b>${esc(o.kind === 'exit' ? '這趟可以直接關閉神廟' : plain(o.title))}</b><p class="s">${esc(plain(o.steps))}</p>${o.kind === 'architect' ? '<p class="s">打贏後打開獎勵台，點一張候選房，再按 F10</p>' : ''}`, '', 'long');
+  else {
+    const ok = r.ok || [], off = r.off || [], flash = ok.length > 0, then = flash ? 'then' : '';
+    if (flash) { first = note('✓', '', `<b class="g">${ok.length > 1 ? `這 ${ok.length} 步都放對了` : '放對了'}</b><p class="s">${esc(nm(ok))}</p>`, '', 'first'); for (const a of ok) { const [x, y] = at(a.i); svg += `<g class="pop"><circle cx="${f(x)}" cy="${f(y)}" r="${f(20 * u)}" fill="#28c45a" stroke="#06250f" stroke-width="${f(3 * u)}"/><path d="M${f(x - 9 * u)} ${f(y + u)}l${f(6.5 * u)} ${f(7 * u)}l${f(12 * u)} ${f(-14 * u)}" fill="none" stroke="#fff" stroke-width="${f(5 * u)}" stroke-linecap="round" stroke-linejoin="round"/></g>`; } }
+    for (const a of off) { const [x, y] = at(a.i); svg += dia(x, y, dx * .96, dy * .96, `fill="none" stroke="#ff8b78" stroke-width="${f(3 * u)}"`); }
+    if (s && s.re) { const c = G.inventory[s.from]; if (c && c.x) svg += `<g class="${then}">${dia(c.x * k, c.y * k, c.size * .5 * k, c.size * .44 * k, `fill="none" stroke="#28c45a" stroke-width="${f(4 * u)}"`)}</g>`;
+      ban = note('重骰', 'w', `<b>先用右邊綠框的聖徽，把手牌重骰</b><p>${esc(s.why)}</p><p class="s">現在開廟要花 6 顆水晶，這趟卻打不到王。重骰不花水晶，換完再按 F10 重新規劃</p>`, ic(s, 'i'), then + ' long'); }
+    else if (s) { const [x, y] = at(s.i), c = (s.item ? G.inventory : G.hand)[s.from]; svg += `<g class="${then}"><g id="s0">`; if (c && c.x) { const cx = c.x * k, cy = c.y * k, w = c.size * .5 * k, M = cx < x ? 1 : -1, P = `M${f(cx + M * w * 1.1)} ${f(cy)}C${f((cx + x) / 2)} ${f(cy)} ${f((cx + x) / 2)} ${f(y)} ${f(x - M * dx * 1.05)} ${f(y)}`; svg += `<path d="${P}" fill="none" stroke="#28c45a" stroke-width="${f(2.5 * u)}" stroke-dasharray="${f(9 * u)} ${f(8 * u)}" opacity=".6"/>` + dia(cx, cy, w, w * .88, `fill="none" stroke="#28c45a" stroke-width="${f(4 * u)}"`); }
+      svg += dia(x, y, dx * .97, dy * .97, `fill="none" stroke="#5dff92" stroke-width="${f(4 * u)}"`) + '</g></g>';
+      const what = s.opt ? `用聖徽「${esc(s.name)}」點綠框` : r.optional ? `可以多放：「${esc(s.name)}」放到綠框` : r.reward ? `選「${esc(s.name)}」，放到綠框` : s.item && !s.src ? `用聖徽「${esc(s.name)}」，點綠框` : `把「${esc(s.name)}」放到綠框`, sub = s.opt ? '<p class="s" id="next">保住整條路，下趟少補幾格。不想用就直接運行神廟</p>' : { wait: '<p class="y" id="next">還沒看到這一步放好。放好再按 F10</p>', rerolled: '<p class="s" id="next">手牌換好了，已經用新牌重新規劃。放好按 F10 確認</p>', swap: '<p class="y" id="next">剛剛那格不能放，已經換一格。放好按 F10 確認</p>', off: `<p class="r" id="next">「${esc(nm(off))}」放到別格了（紅框），已重新規劃</p>`, replan: '<p class="y" id="next">棋盤跟計畫不一樣，已經重新規劃。放好按 F10 確認</p>' }[r.event] || `<p class="s" id="next">${r.nearKey ? '下趟去鑰匙房會順路接通，可以領。不想放就關掉主控台' : r.optional ? '留著以後領。不想放就關掉主控台' : r.holds ? '建議放：佔住遠處，下次建築師比較會刷在路旁邊' : r.reward ? '放好後點下一張卡，再按 F10' : '放好按 F10 確認'}</p>`;
+      ban = note(s.opt ? '選用' : r.optional ? '選放' : r.reward ? '獎勵' : `${no}／${N}`, r.event === 'wait' ? 'w' : r.event === 'off' ? 'x' : '', `<b>${what}</b>${sub}`, ic(s, 'i'), then); }
+    else if (r.reward) { const w = r.rw || {}; ban = note('✓', '', `<b class="g">獎勵房放到這裡就好，關掉主控台</b><p class="s">${w.loot && w.loot.length ? `先去領 ${esc(w.loot.join('、'))}，離開就會消失。` : ''}領完就離開神廟。下一趟開主控台按 F10，${w.access ? '會帶你接鑰匙房' : '再看怎麼走'}</p>`, '', 'long'); }
+    else if (r.finished) { const gain = r.loot && r.loot.length ? `領 ${r.loot.join('、')}，離開就會消失` : '';
+      todo = o.kind === 'architect' ? ['按「運行神廟」進去', '沿路清怪，清到門會開就好', '打建築師', '開獎勵台，點皇家通道室，按 F10'] : o.kind === 'queen' ? ['按「運行神廟」進去', '沿路清怪，走到皇家通道室', '等多里亞尼說完話，女王的門才開', '打女王', '撿「阿茲里的聖徽」，放到房間中央領獎', '出來，按「關閉神廟」'] : o.kind === 'wait' ? [] : ['按「運行神廟」進去', '這趟沒有王要打，可以直接出來', '按「關閉神廟」', '水晶滿 6 顆，再開主控台按 F10'];
+      if (gain && o.kind !== 'wait') todo.splice(o.kind === 'queen' ? 5 : o.kind === 'architect' ? 4 : 2, 0, gain);
+      const t = { architect: ['都放好了，這趟去打建築師', '按「運行神廟」進去，照右邊一步一步做'], queen: ['都放好了，這趟去打女王', '按「運行神廟」進去，照右邊一步一步做'], wait: ['都放好了，但先別進去', esc(plain(o.steps))] }[o.kind] || ['都放好了，這趟只鋪路、不打王', '路還沒接到王，這手牌只能鋪到這裡。想撿聖徽可以順路清怪，趕時間就直接出來'];
+      ban = note('✓', '', `<b class="g">${t[0]}</b><p class="s">${t[1]}</p>`, '', then + ' long'); }
+    else ban = note('等等', 'w', `<b>${r.why ? '這手牌先別放' : esc(plain(r.goal))}</b>${r.why ? `<p>${esc(r.why)}</p><p class="s">點一張牌讓能放的格子亮起來，再按 F10，我照亮的格子再找一次</p>` : `<p class="s">${esc(plain(r.tip))}</p>`}`, '', then + ' long');
+    if (N && !r.reward && !(N === 1 && L[0].re)) list = `<div class="b pl" style="left:${f(Math.min(D.width - 5.4 * dx, X + 5.3 * dx))}px;top:${f(Math.max(4, Y - 2.3 * dy))}px;width:${f(5.3 * dx)}px"><div class="t"><span>${esc(o.title ? plain(o.title) : plain(r.goal))}</span><i>共 ${N} 步</i></div><ol>${L.slice(0, 9).map((x, n) => `<li class="${x.done ? 'ok' : n === no - 1 ? 'now' : ''}"><em>${x.done ? '✓' : n + 1}</em>${ic(x)}<span>${esc(x.name)}</span>${x.opt && !x.re ? '<small>選用</small>' : ''}</li>`).join('')}</ol>${left ? `<p class="s">不用放：${left}</p>` : ''}${r.warn && r.warn[0] && !r.why && no <= 1 ? `<p class="s y">${esc(plain(r.warn[0]))}</p>` : ''}<p class="s">順序已固定，F10 只核對。F9 縮小</p></div>`;
+  }
+  if (todo.length) list = `<div class="b pl" style="left:${f(Math.min(D.width - 6.1 * dx, X + 5.3 * dx))}px;top:${f(Math.max(4, Y - 2.3 * dy))}px;width:${f(6 * dx)}px"><div class="t"><span>接下來</span><i>牌都放好了</i></div><ol>${todo.map((x, n) => `<li class="w"><em>${n + 1}</em><span>${esc(x)}</span></li>`).join('')}</ol>${left ? `<p class="s">不用放：${left}</p>` : ''}<p class="s">忘了就按 F10，會再顯示。F9 縮小</p></div>`;
+  if (!q && !r.run && (r.finished || r.reward && !s)) { tpNext = { r: { ...r, ok: [], off: [] }, sz, at: Date.now() }; } else if (!q) tpNext = null;
+  if (r.reward && r.rw) { const w = r.rw, now = !w.access && (w.offer || q === 'access') ? 0 : s || q === 'pick' ? 1 : 2, rows = [[w.access, '皇家通道室', w.access ? '' : '必放'], ...w.placed.map(n => [true, n, '']), [now > 1, '其他獎勵房', '可以不放'], [false, '關掉主控台，領獎勵', ''], [false, '離開神廟', '']]; if (!w.access && !w.offer && q !== 'access') rows.shift(); let hit = false;
+    list = `<div class="b pl" style="left:${f(Math.min(D.width - 5.4 * dx, X + 5.3 * dx))}px;top:${f(Math.max(4, Y - 2.3 * dy))}px;width:${f(5.3 * dx)}px"><div class="t"><span>打完建築師</span></div><ol>${rows.map(([d, t, x], n) => { const c = d ? 'ok' : hit ? '' : (hit = true, 'now'); return `<li class="${c}"><em>${d ? '✓' : n + 1}</em><span>${esc(t)}</span>${x ? `<small>${x}</small>` : ''}</li>`; }).join('')}</ol><p class="s">F9 縮小</p></div>`; }
+  const KN = opt().ck ? 'Ctrl+' : '', html = `<style>${TPCSS}.b{font-size:${f(Math.max(12, 15.5 * u))}px}</style><svg width="${D.width}" height="${D.height}" style="position:absolute;inset:0">${svg}</svg>${first}${ban}${list}<div class="b chip" style="left:${f(Math.min(D.width - 6 * dx, X + 5.3 * dx))}px;top:${f(Math.max(4, Y - 2.3 * dy))}px"><img src="${faceSrc()}"><b>神廟</b>${s && !s.re && N ? ` ${no}／${N}` : ''}<i>F9 打開</i></div>`.split(/(src="[^"]*")/).map((x, n) => n % 2 ? x : x.replace(/\bF(9|10)\b/g, KN + 'F$1')).join('');
+  if (ov && !ov.isDestroyed() && ov.kind !== 'tp') ovHide();
+  if (!ov || ov.isDestroyed()) { const o = ov = new BrowserWindow({ x: D.x, y: D.y, width: D.width, height: D.height, frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, enableLargerThanScreen: true, alwaysOnTop: true, show: false, webPreferences: { sandbox: true, contextIsolation: true } }); o.kind = 'tp'; o.setIgnoreMouseEvents(true); o.setAlwaysOnTop(true, 'screen-saver'); await o.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(OVH)); if (ov !== o || o.isDestroyed()) return; o.showInactive(); }
+  await ov.webContents.executeJavaScript(`document.body.classList.remove('mini');document.body.innerHTML=${JSON.stringify(html)};0`).catch(() => {});
+  clearTimeout(ovT); clearInterval(ovW); const t0 = Date.now(); ov.min = false; ov.born = t0; let last = "", t = t0, held = false, on = 0, gone = false; const cx = X + 5 * dx, cy = 30 * u, pick = [...(G.hand || []), ...(G.inventory || [])].filter(c => c && c.x), [sx, sy] = s ? at(s.i) : [0, 0];
+  // 不看畫面，只看滑鼠：碰到主控台右上的關閉鈕就收；拿過牌、停過綠框再離開，就把綠框收掉，免得擋住剛放好的牌
+  ovW = setInterval(() => { const c = screen.getCursorScreenPoint(), x = c.x - D.x, y = c.y - D.y, p = x + ',' + y, now = Date.now(); if (p !== last) { last = p; t = now; }
+    if (s && !s.re && !gone) { if (pick.some(c => Math.hypot(x - c.x * k, y - c.y * k) < c.size * .6 * k)) held = true; const over = Math.abs(x - sx) / dx + Math.abs(y - sy) / dy < .9; if (over) on ||= now; else if (on) { if (held && now - on > 140) { gone = true; ov.webContents.executeJavaScript(`{const h=document.getElementById('s0'),x=document.getElementById('next');if(h)h.remove();if(x&&${!r.reward}){x.className='y';x.textContent='放好了就按 ${opt().ck ? 'Ctrl+' : ''}F10，確認有沒有放對'}};0`).catch(() => {}); } on = 0; } }
+    if (Math.hypot(x - cx, y - cy) < 24 * u || now - t > 6e5 || now - t0 > 15 * 6e4) { ovHide(); return; } if (!ov.min && (r.run || r.finished) && now - ov.born > 25e3) tpMin(true); }, 60);
+}
+ipcMain.handle('scantemple', async () => { const i = shotImg; shotImg = null; if (!i) return true; try { if (await tLive(i)) return true; if (tpNext && Date.now() - tpNext.at < 18e5) { await tpShow(tpNext.r, tpNext.sz); return true; } return false; } // 已經進神廟、畫面上沒有主控台：把「接下來要做什麼」再顯示一次
+  catch (e) { log('神廟：' + String(e && e.message).slice(0, 200)); ovHide(); await ovShow({ msg: '這次沒讀成功，再按一次 F10' }); return true; } });
 async function tShot() {
   if (tBusy || !tw || tw.isDestroyed()) return; tBusy = true;
   try { const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), f = d.scaleFactor, o = win.isVisible() ? win.getOpacity() : 0; let img; ovHide();
     if (o) { win.setOpacity(0); await sleep(90); } try { if (process.env.PRICE_SHOT) img = nativeImage.createFromPath(process.env.PRICE_SHOT); else { const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * f), height: Math.round(d.size.height * f) } }), s = l.find(x => x.display_id === String(d.id)) || l[0]; img = s && s.thumbnail; } } finally { if (o) win.setOpacity(o); }
     if (!img || img.isEmpty() || !tw || tw.isDestroyed()) return; if (tw.isMinimized()) tw.restore(); tw.show(); tw.moveTop(); tw.focus();
-    await tw.webContents.executeJavaScript(`(async () => { const m = document.querySelector('dialog[open]'); if (m && !m.onpaste) { const x = m.querySelector('[data-back]'); x ? x.click() : m.close(); await new Promise(r => setTimeout(r, 80)); } const t = document.querySelector('[data-tab="build"]'); if (document.getElementById('build').hidden) t.click(); const u = Uint8Array.from(atob('${img.toPNG().toString('base64')}'), c => c.charCodeAt(0)), d = new DataTransfer(); d.items.add(new File([u], 'temple.png', { type: 'image/png' })); (document.querySelector('dialog[open]') || document).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`);
+    await tPaste(img);
   } catch {} finally { tBusy = false; }
 }
 let KH = null; function keys() { // F8／F9／F10 會被整個佔用，和語音軟體打架時可以改成 Ctrl＋F8／F9／F10
-  KH ??= { F8: once(() => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); }), F9: once(() => setCollapsed(!collapsed)), F10: once(scan) };
+  KH ??= { F8: once(() => { setCollapsed(false); win.showInactive(); say('hot', clipboard.readText().slice(0, 8000)); }), F9: once(() => { if (ov && !ov.isDestroyed() && ov.kind === 'tp') tpMin(!ov.min); else setCollapsed(!collapsed); }), F10: once(scan) };
   const p = opt().ck ? 'Control+' : '', r = {}; for (const n in KH) { globalShortcut.unregister(n); globalShortcut.unregister('Control+' + n); } ['F8', 'F9', 'F10'].forEach((n, i) => { r['k' + (i + 1)] = globalShortcut.register(p + n, KH[n]); }); return r; }
 const big = a => ({ width: Math.min(BIG.width, a.width), height: Math.min(BIG.height, a.height) }); // 固定大小，螢幕太小才縮
 function setCollapsed(v) {
   if (v === collapsed) return; collapsed = v; const b = win.getBounds();
-  if (v) { bigBounds = b; const same = iconPos && openedAt && openedAt.x === b.x && openedAt.y === b.y; if (!same) iconPos = { x: b.x + b.width - ICON.width, y: b.y };
+  if (v) { bigBounds = b; const same = iconPos && openedAt && openedAt.x === b.x && openedAt.y === b.y; if (!same) iconPos = { x: Math.round(b.x + (b.width - ICON.width) / 2), y: b.y }; // 往上收在視窗上緣中間
     win.setBounds({ ...iconPos, ...ICON }); }
   else { iconPos = { x: b.x, y: b.y }; const a = screen.getDisplayMatching(b).workArea, g = big(a), c = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
-    openedAt = { x: c(b.x + b.width - g.width, a.x, a.x + a.width - g.width), y: c(b.y, a.y, a.y + a.height - g.height) };
-    win.setBounds({ ...openedAt, ...g }); openedAt = { x: win.getBounds().x, y: win.getBounds().y }; }
+    const mx = b.x + b.width / 2, my = b.y + b.height / 2; // 左右以小橫條置中、從它的上緣往下展開，碰到螢幕邊才推回來
+    openedAt = { x: c(Math.round(mx - g.width / 2), a.x, a.x + a.width - g.width), y: c(b.y, a.y, a.y + a.height - g.height) };
+    win.setBounds({ ...openedAt, ...g }); openedAt = { x: win.getBounds().x, y: win.getBounds().y }; say('from', [Math.round(mx - openedAt.x), Math.round(my - openedAt.y)]); }
   say('collapsed', v);
 }
 function create() {
@@ -315,7 +389,7 @@ else {
     create();
     let bad = false; try { bad = fs.existsSync(file('running')); fs.writeFileSync(file('running'), '1'); } catch {} log(`打開 ${VER}${opt().soft ? '（相容模式）' : ''}${bad ? '，上次沒有正常關閉' : ''}`);
     win.on('unresponsive', () => log('視窗沒有回應')); win.on('responsive', () => log('視窗恢復了')); setTimeout(low, 3000); app.on('web-contents-created', () => setTimeout(low, 1500));
-    const K = keys(); if (process.env.PRICE_SHOT) { global.__scan = scan; global.__tshot = tShot; }
+    const K = keys(); if (process.env.PRICE_SHOT) { global.__scan = scan; global.__tshot = tShot; global.__f9 = KH.F9; }
     let told = VER; setInterval(() => { const v = diskVer(); if (v !== told) { told = v; if (v !== VER) say('newver', v); } }, 4000);
     const look = () => checkOnline().then(o => o && say('newver', o.version, o.notes)).catch(() => {}); setTimeout(look, process.env.PRICE_FEED ? 800 : 6000); setInterval(look, 3 * 36e5);
     win.webContents.once('did-finish-load', () => say('keys', K));

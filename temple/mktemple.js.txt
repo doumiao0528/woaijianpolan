@@ -1,6 +1,6 @@
 // 把 temple/ 打包進 engine.js 最後一行；規劃工具採 MPL-2.0，原始碼放在公開空間的 temple 資料夾
-const fs=require('fs'),p=require('path'),z=require('zlib'),R=p.join(__dirname,'temple'),o={};
-(function w(d){for(const n of fs.readdirSync(p.join(R,d))){const f=d?d+'/'+n:n;if(fs.statSync(p.join(R,f)).isDirectory())w(f);else if(/\.(js|css|html|svg|webp)$/.test(n))o[f]=fs.readFileSync(p.join(R,f)).toString(/webp$/.test(n)?'base64':'utf8')}})('');
+const fs=require('fs'),p=require('path'),z=require('zlib'),R=p.join(__dirname,'temple'),o={},skin=require('./skin.js');
+(function w(d){for(const n of fs.readdirSync(p.join(R,d))){const f=d?d+'/'+n:n;if(fs.statSync(p.join(R,f)).isDirectory())w(f);else if(/\.(js|css|html|svg|webp)$/.test(n))o[f]=skin(f,fs.readFileSync(p.join(R,f)).toString(/webp$/.test(n)?'base64':'utf8'))}})('');
 const b=z.brotliCompressSync(Buffer.from(JSON.stringify(o)),{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_LGWIN]:24}}).toString('base64');
 const e=p.join(__dirname,'engine.js');let s=fs.readFileSync(e,'utf8').replace(/\n\/\/ 神廟規劃[\s\S]*$/,'').trimEnd();
-fs.writeFileSync(e,s+"\n// 神廟規劃（瓦爾路書，MPL-2.0），原始碼：https://github.com/doumiao0528/woaijianpolan/tree/main/temple\nmodule.exports.TEMPLE = '"+b+"';\n");console.log(Object.keys(o).length,b.length);
+fs.writeFileSync(e,s+"\n// 神廟規劃（瓦爾路書，MPL-2.0），原始碼：https://github.com/doumiao0528/woaijianpolan/tree/main/temple\nmodule.exports.TEMPLE = '"+b+"';\n");if(skin.miss.size)console.log('沒對到的顏色',[...skin.miss]);console.log(Object.keys(o).length,b.length);

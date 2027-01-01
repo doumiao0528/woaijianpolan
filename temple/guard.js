@@ -2,7 +2,7 @@ import {reserveRoad,bestBackbone,roadLine,missingRoad,anchorTile,capRoom,forecas
 import {liveKey,cycleInfo,buildReturn,keyBridges,projected} from './cycle.js'
 import {shape,constrain,pathHint} from './field.js'
 import {drops,advice} from "./advice.js"
-import {growthTiles,blocksGrowth,turnCards,adj,reachable,linked,coord,atlasRules,place,eligible,options,royalAtRisk,disconnected,displayedTotals,afterRun,tile,exposedRewards,chainFor} from './engine.js'
+import {applyUpgrade,growthTiles,blocksGrowth,turnCards,adj,reachable,linked,coord,atlasRules,place,eligible,options,royalAtRisk,disconnected,displayedTotals,afterRun,tile,exposedRewards,chainFor} from './engine.js'
 import {restricted,rooms,offered} from './rooms.js'
 import {bossRoute,doorsNeed} from './rush.js'
 import {planTurn} from './state.js'
@@ -46,7 +46,7 @@ export function runOrder(b,rush=true){
  const k=key(b),boss=architect(b)
  if(!rush)return {kind:'skip',title:'這趟養房，不打王',steps:'沿路清怪、領獎，再離開神廟。'}
  if(!fight(b))return {kind:'skip',title:'這趟先鋪路，不打王',steps:k<0?'還走不到建築師。':'鑰匙房和女王門還沒全接好。'}
- if(doorsNeed(b))return {kind:'wait',title:'先別打王',steps:'先核對開門條件，預估還缺 '+doorsNeed(b)+' 間可清的房間。'}
+ if(doorsNeed(b))return {kind:'wait',title:'先別打王',steps:'先看遊戲的門上提示，預估還缺 '+doorsNeed(b)+' 間可清的房間。'}
  if(k<0)return {kind:'architect',title:'這趟打建築師 '+coord(boss),steps:'沿路清怪 → 打建築師 → 打開獎勵台，選中一張卡再截圖。'}
  const skip=boss>=0&&connected(b,boss)?'。'+coord(boss)+' 的路留給下趟，這趟不用進去。':'。'
  return {kind:'queen',title:'只打女王，跳過建築師',steps:'先清沿路房間 → 到 '+coord(k)+' 鑰匙房啟動儀式 → 等儀式完成 → 去 E1 打女王'+skip}
@@ -154,23 +154,46 @@ function straight(s,o){
  b=best.b
  return {board:b,moves:best.moves,cards,spend:best.moves.filter(m=>cards[m.index].source).map(m=>({n:cards[m.index].source-1,i:m.i}))}
 }
+// 沒接通的獎勵房不會塌，可以拿來佔位置。建築師換地方時要有空位，遠處被佔住，就比較會刷在路旁邊（KBON 的卡位法）。
+// 他說九宮格內不能有別的房間；實際截圖看過斜角相鄰的例子，所以斜角只算三成
+const around=[...Array(81)].map((_,i)=>{const r=Math.floor(i/9),c=i%9,o=[];for(let y=-1;y<2;y++)for(let x=-1;x<2;x++)if((x||y)&&r+y>=0&&r+y<9&&c+x>=0&&c+x<9)o.push([(r+y)*9+c+x,!!(x&&y)]);return o})
+export function bossDistance(b){
+ const live=reachable(b);let sum=0,all=0
+ for(let i=0;i<81;i++){
+  if(b[i]||i===4||around[i].some(([j,diag])=>!diag&&b[j]))continue
+  const w=around[i].some(([j,diag])=>diag&&b[j])?.3:1,seen=new Map([[i,0]]);let d=9
+  for(const [k,n] of seen){if(adj[k].some(j=>live.has(j))){d=n;break}for(const j of adj[k])if(!seen.has(j)&&!b[j])seen.set(j,n+1)}
+  sum+=w*d;all+=w
+ }
+ return all?sum/all:0
+}
 function rewards(s,o){
  const {board:b}=s, slots=o.slots, ids=o.rewards
  const alreadyLive=liveKey(b)
  if(!beforeDoor(b).size||!connected(b,architect(b)))warn('從入口走不到建築師。打完才勾「建築師已擊敗」，再確認房間和路有沒有讀對。')
  if(!slots.length||!ids.length)warn('在遊戲點一張獎勵卡，讓空格亮起來，再貼完整截圖。也可以手動補房和亮格。')
- if(slots.some(i=>b[i]||i<0||i>80))warn('你選的亮格裡有房間，請只選空格。')
+ if(new Set(slots).size!==slots.length||slots.some(i=>!Number.isInteger(i)||b[i]||i<0||i>80))warn('你選的亮格裡有房間，請只選空格。')
  if(ids.includes('access')&&(o.level<75||key(b)>=0))warn('檢查有沒有重複選到鑰匙房，或左邊的等級有沒有填到 75 級。')
  if(!Number.isInteger(o.limit)||o.limit<1||o.limit>6||ids.some(id=>!restricted.includes(id))||ids.filter(id=>id==='access').length>1)warn('請核對選項與剩餘數量。')
  let next=b.slice(),moves=[],comparison=null
  const keep=o.mode==='road'?reserveRoad(b):spine
  const k=ids.indexOf('access')
+ // Highlighted cells only describe one option on this exact board.
+ const selected=o.shotIndex??(o.shotReward?ids.indexOf(o.shotReward):ids.length===1?0:null)
+ if(selected===null)warn('先選遊戲點亮的那張獎勵卡，再標出亮格。')
+ if(!Number.isInteger(selected)||!ids[selected]||(o.shotReward&&ids[selected]!==o.shotReward))
+  warn('獎勵卡已經變了，請重選這張牌，再標亮格。')
+ if(k>=0&&selected!==k)warn('先點皇家通道室，再貼它的亮格。現在這張牌的亮格不能拿來放鑰匙。')
+ const risks=new Map(), liveSlots=[]
+ const reservedChain=(x,i)=>[...reachable(x,i)].filter(j=>j!==i&&restricted.includes(b[j]?.id))
  if(k>=0){
   const futureBoard=projected(b,s)
   const candidates=slots.filter(i=>!keep.includes(i)).map(i=>{
    const x=b.slice(),y=futureBoard.slice()
    x[i]=y[i]=tile('access')
    if(connected(x,i)||connected(y,i))return null
+   const chain=reservedChain(x,i)
+   if(chain.length){risks.set(i,chain);return null}
    const ways=keyBridges(y,s)
    const route=bossRoute(y)
    if(!Number.isFinite(route.steps))return null
@@ -182,6 +205,7 @@ function rewards(s,o){
    const effort=o.mode==='road'?Math.min(cost.count,14)*65:0
    return {i,score:score+resilient-effort,bridge:ways[0]?.i??(o.mode==='road'?cost.bridge:null),cost,trials,immediate}
   }).filter(Boolean).sort((a,b)=>b.score-a.score)
+  if(!candidates.length&&risks.size)warn('先別放鑰匙。'+[...risks].map(([i,chain])=>coord(i)+' 會跟 '+chain.map(coord).join('、')+' 串在一起').join('。')+'，下趟接鑰匙會連帶接通舊獎勵房。再看看其他亮格。')
   if(!candidates.length)warn('現在選的鑰匙格會太早接上、擋路，或下趟接不到。先別放，看看還有沒有其他亮格。')
   const {i,bridge}=candidates[0]
   if(o.mode==='road'){
@@ -197,36 +221,61 @@ function rewards(s,o){
  if(comparison)keep.push(...comparison.gaps,...(comparison.bridge!=null?[comparison.bridge]:[]))
  const order=[...new Set(['access',o.focus||'reward',...restricted])]
  const ranked=ids.map((id,index)=>({id,index})).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id))
- const choices=[]
+ const choices=[];let optional=false,holds=false
  for(const {id,index} of ranked){
   const name='選項 '+(index+1)+' '+offerName(id)
   if(id==='access'){choices.push(name+' → '+coord(moves[0].i)+'，下趟打女王要用');continue}
-  if(moves.length>=o.limit){choices.push(name+' · 次數用完了，這張不用放');continue}
+  if(moves.length||index!==selected){choices.push(name+' · 換這張要重看亮格');continue}
   const future=projected(next,s)
   // An active key can disappear in the post-run projection. Only reserve
   // a future bridge when the key was offline at the start of the console.
   const door=alreadyLive?-1:key(next)
   const route=door>=0?bossRoute(future):null
   const reserve=door>=0?keyBridges(future,s)[0]:null
+  const activeBefore=reachable(next)
   const safe=slots.filter(i=>!next[i]&&!keep.includes(i)&&!adj[i].includes(door)&&!route?.gaps.includes(i)).map(i=>{
    const x=next.slice(),y=future.slice()
    x[i]=y[i]=tile(id)
    if(door>=0&&(connected(x,door)||connected(y,door)||bossRoute(y).steps>route.steps))return null
    const accessible=connected(x,i)
-   if(!accessible&&!alreadyLive)return null
+   const chain=[...reachable(x)].filter(j=>j!==i&&!activeBefore.has(j)&&restricted.includes(next[j]?.id))
+   if(chain.length){
+    risks.set(i,chain)
+    return null
+   }
+   if(accessible){liveSlots.push(i);return null}
+   if(reservedChain(x,i).length)return null
+   // An isolated vault beside a future road would make that road unsafe next turn.
+   if(adj[i].some(j=>!future[j]&&(keep.includes(j)||route?.gaps.includes(j))))return null
    if(reserve){
     const after=projected(x,s)
     if(connected(after,door)||!keyBridges(after,s).some(w=>w.i===reserve.i&&w.count>=reserve.count))return null
    }
-   return {i,accessible,score:sideScore(next,i)+(accessible?100:0)}
-  }).filter(Boolean).sort((a,b)=>b.score-a.score)
-  if(!safe.length){choices.push(name+' · 放了會擋路或走不到，先跳過');continue}
-  const {i,accessible}=safe[0]
+   const gone=future.map(c=>c?.id==='architect'?null:c),filled=gone.slice();filled[i]=tile(id)
+   return {i,gain:bossDistance(gone)-bossDistance(filled),score:sideScore(next,i)}
+  }).filter(Boolean).sort((a,b)=>Math.abs(b.gain-a.gain)>.02?b.gain-a.gain:b.score-a.score)
+  if(!safe.length&&door>=0&&!alreadyLive){
+   // 只剩緊鄰鑰匙房的格子：下趟去鑰匙房會一起接通，順路就能領，列為「可放可不放」
+   const near=slots.filter(i=>!next[i]&&!keep.includes(i)&&adj[i].includes(door)).filter(i=>{
+    const x=next.slice(),y=future.slice();x[i]=y[i]=tile(id)
+    if(connected(x,i)||connected(x,door)||connected(y,door)||bossRoute(y).steps>route.steps)return false
+    if([...reachable(x,i)].some(j=>j!==i&&j!==door&&restricted.includes(next[j]?.id)))return false
+    const after=projected(x,s)
+    return !reserve||keyBridges(after,s).some(w=>w.i===reserve.i&&w.count>=reserve.count)
+   })
+   if(near.length){
+    next[near[0]]=tile(id);moves.push({i:near[0],index,extra:'可放可不放。緊鄰鑰匙房，下趟會一起接通，記得順手領。'})
+    choices.push(name+' → '+coord(near[0])+'，可放可不放');optional=true;break
+   }
+  }
+  if(!safe.length){choices.push(name+' · 沒有安全的亮格，先跳過');break}
+  const {i}=safe[0]
   next[i]=tile(id)
-  moves.push({i,index,extra:accessible?'這間可達，離開前記得去拿獎勵':'備選 · 未接入口，這趟走不到'})
-  choices.push(name+' → '+coord(i)+(accessible?'，這趟走得到':'，遊戲一定要放滿才選'))
+  holds=safe[0].gain>.02;optional=!holds
+  moves.push({i,index,extra:holds?'不會接通、不會塌，佔住遠處的位置，下次建築師比較會刷在路旁。':'預留給之後，這趟先不接通。能跳過也可以不放。'})
+  choices.push(name+' → '+coord(i)+'，先留在主路外')
  }
- return {comparison,choices,board:next,cards:ids.map(id=>tile(id)),moves,spend:[]}
+ return {optional,holds,risks,liveSlots,comparison,choices,board:next,cards:ids.map(id=>tile(id)),moves,spend:[]}
 }
 // Compare both searches before spending spare cards. Don't count a connection through a locked boss.
 function speedPlan(s,o,notes){
@@ -287,6 +336,8 @@ function minimumTurn(s,o,p){
 function checkPlan(s,o,p){
  const cap=atlasRules(s).cap, used=new Set(), actions=[]
  let b=s.board.slice()
+ const originalReach=reachable(b)
+ const withKey=key(b)>=0?reachable(b,key(b)):new Set() // 跟鑰匙房相連的獎勵房，去打女王時順路領
  for(const m of p.moves){
   const card=p.cards[m.index],i=m.i
   if(!card||used.has(m.index)||b[i]||!Number.isInteger(i)||i<0||i>80)warn('這張牌或這格已經用過了，先別放。請貼新圖。')
@@ -294,8 +345,10 @@ function checkPlan(s,o,p){
   const link=pathHint(b,i,card)
   if(!o.console&&o.denied?.some(x=>x.i===i&&x.shape===shape(card)))warn('重算後又選到放不了的格子。請選中這張牌再拍一次。')
   if(o.console){
+   if(used.size>1||o.shotReward&&o.shotReward!==card.id||o.shotIndex!=null&&o.shotIndex!==m.index)warn('換了獎勵卡，請重新貼亮格。')
    if(!restricted.includes(card.id)||!o.slots.includes(i)||used.size>o.limit)warn('請再看一次還能放幾間、哪幾格有亮。')
    b[i]=card
+   if(reachable(b).has(i))warn('這間新獎勵房會直接接通，可能來不及領就消失。先別放。')
   }else{
    if(!possible(b,i,card))warn('第 '+(actions.length+1)+' 步的路接不上，請檢查 '+coord(i))
    const old=reachable(b)
@@ -303,6 +356,8 @@ function checkPlan(s,o,p){
    const now=reachable(b)
    if(!now.has(i)||[...old].some(j=>!now.has(j)))warn('放了可能會斷路。先別放，再看一次遊戲的亮格。')
   }
+  const exposed=[...reachable(b)].filter(j=>!originalReach.has(j)&&restricted.includes(s.board[j]?.id)&&s.board[j].id!=='access'&&!withKey.has(j))
+  if(exposed.length)warn('先別放 '+coord(i)+'。會接通 '+exposed.map(coord).join('、')+'，這些獎勵房離場會變不穩定。換一張牌再試。')
   const handCard=!o.console&&!card.source
   if(!o.console&&card.id==='path'&&!link)warn('這張路徑接不到舊路。看看箭頭有沒有朝向舊路。房間塌出來的路不能拿來接新路。')
   actions.push({i,returnLeg:!!m.returnLeg,text:o.console?offerName(card.id):handCard?cardLabel(card):label(card),index:m.index,card,via:card.source?'第 '+card.source+' 枚 '+medalName(s.inventory[card.source-1]):(o.console?'獎勵 ':'手牌 ')+(m.index+1),why:m.returnLeg?'可跳過 · '+m.extra+(link?' · '+link:''):link||m.extra||(s.rush?'把路接好，讓你有房間能清':'把房間串起來，留住旁邊的房間')})
@@ -310,12 +365,34 @@ function checkPlan(s,o,p){
  for(let i=0;i<81;i++)if(b[i]?.id!==p.board[i]?.id)warn('前後算出的房間不同。先別放，請重拍。')
  if(o.console&&!liveKey(s.board)&&liveKey(b))warn('這次放置才會接通 '+coord(key(b))+' 鑰匙房。若要留給下一趟，請改選其他亮格。')
  if(!o.console&&key(b)>=0&&connected(b,key(b))&&!fight(b)&&!royalAtRisk(b))warn('這條路中間有鎖住的門。請繞過建築師和鑰匙房，再接到 E1。')
+ if(!o.console&&!liveKey(s.board)&&liveKey(b)&&fight(b)&&doorsNeed(b)){
+  warn('先別接 '+coord(key(b))+' 鑰匙房。路雖然通了，但估計還缺 '+doorsNeed(b)+' 間開門前能清的普通房。先選旁邊能放的普通房，再貼亮格。')
+ }
  if(!o.console&&royalAtRisk(b))warn('皇家通道室已接通，但女王入口 E1 還沒通。不要開廟，先修路或重骰手牌。')
+ const paid=new Set()
  for(const {n,i} of p.spend||[]){
+  if(paid.has(n))warn('同一枚聖徽被排了兩次，先別用。請重新貼圖。')
+  paid.add(n)
   const item=s.inventory[n]
   if(!item||!p.board[i])warn('聖徽數量對不上，請核對右邊的聖徽。')
+  if(item.startsWith('add:')){
+   if(!actions.some(a=>a.i===i&&a.card?.source===n+1&&item==='add:'+a.card.id))warn('加房聖徽和建議的房型不同，請核對聖徽。')
+  }else if(!['lock','upgrade'].includes(item))warn('聖徽用途不符，先別使用。')
+  if(item==='upgrade'||item==='lock'){
+   const c=b[i]
+   if(!c||c.locked||c.upgraded||['architect','path',...restricted].includes(c.id))warn('請再核對 '+coord(i)+'，這間房可能不能使用聖徽。')
+   if(item==='upgrade'){
+    if(c.t>=Math.min(rooms[c.id].max,cap))warn(coord(i)+' 已達最高階，先別用升階聖徽。')
+    b=applyUpgrade(b,i,cap)
+   }else b[i]={...c,locked:true}
+  }
   if(!item.startsWith('add:'))actions.push({i,medalIndex:n,text:medalName(item),via:'聖徽 '+(n+1),why:'開廟前使用，請核對房間階級與效果'})
  }
+ if(actions.some(a=>a.card?.source&&!paid.has(a.card.source-1)))warn('這一步需要的加房聖徽未列入消耗。先別放。')
+ if(!o.console&&b.some((c,i)=>{
+  const v=p.board[i]
+  return c?.id!==v?.id||c?.t!==v?.t||c?.mask!==v?.mask||!!c?.locked!==!!v?.locked||!!c?.converted!==!!v?.converted||(!!c?.upgraded&&!v?.upgraded) // 規劃時會替高階房間補上「已升階」記號，多出這個記號不算錯
+ }))warn('照順序重算後，房間、道路或聖徽狀態對不上。先別放，請重拍。')
  return actions
 }
 // Accept only steps the player has actually confirmed, never the simulated suffix.
@@ -333,25 +410,77 @@ export function completedPrefix(s,p,n){
    if(!['lock','upgrade'].includes(item))warn('請重新核對已使用的聖徽。')
    spent.add(m.medalIndex)
    if(item==='lock')board[m.i]={...board[m.i],locked:true}
-   else board[m.i]={...board[m.i],upgraded:true,t:p.board[m.i].t}
+   else board=applyUpgrade(board,m.i,atlasRules(s).cap)
   }
  }
  return {board,hand:s.hand.filter((_,i)=>!used.has(i)),inventory:s.inventory.filter((_,i)=>!spent.has(i))}
+}
+// 鎖定的計畫：第一次算好就記下每一步，之後只核對、不重算
+// 衛兵所旁邊有情報師或合膚實驗室會變身，仍然算同一張
+const sameCard=(c,x)=>c&&(x.id==='garrison'?['garrison','legion','transcendent'].includes(c.id):c.id===x.id&&(x.id!=='path'||c.mask===x.mask))
+export function lockDone(lock,board,inventory){
+ const used={}
+ for(const k of Object.keys(lock.inv))used[k]=lock.inv[k]-inventory.filter(v=>v===k).length
+ return lock.steps.map(x=>x.fixed?true:x.id?sameCard(board[x.i],x):used[x.item]-->0)
+}
+export const lockOff=(lock,board)=>board.flatMap((c,i)=>c&&!lock.base.includes(i)&&!lock.steps.some(x=>!x.fixed&&x.i===i&&x.id&&sameCard(c,x))?[i]:[])
+export const lockKey=o=>[o.round,o.mode,o.buffer,o.target||'',o.level].join()
+function followLock(s,o){
+ const lock=o.lock
+ if(!lock||lock.key!==lockKey(o)||lock.steps.some((x,n)=>x.re&&lockDone(lock,s.board,s.inventory)[n])|| // 重骰過了，手牌全換，要重新規劃
+  lockOff(lock,s.board).length||lock.base.some(i=>!s.board[i]))return null
+ const done=lockDone(lock,s.board,s.inventory),cap=atlasRules(s).cap,cards=turnCards(s.hand,s.inventory).map(c=>({...c})),used=new Set(),paid=new Set(),moves=[],spend=[] // 複製一份：限制在鎖定時就檢查過，放到一半不用重算
+ let b=s.board.slice()
+ for(const [k,x] of lock.steps.entries()){
+  if(done[k]||x.opt)continue
+  if(x.id){
+   const n=cards.findIndex((c,j)=>!used.has(j)&&sameCard(c,x)&&!!c.source===!!x.src)
+   if(n<0||b[x.i]||!possible(b,x.i,cards[n])||o.denied?.some(v=>v.i===x.i&&v.shape===shape(cards[n])))return null
+   used.add(n);b=place(b,x.i,cards[n],cap);moves.push({i:x.i,index:n})
+   if(cards[n].source){paid.add(cards[n].source-1);spend.push({n:cards[n].source-1,i:x.i})}
+  }else{
+   const n=s.inventory.findIndex((v,j)=>v===x.item&&!paid.has(j))
+   if(n<0||!b[x.i])return null
+   paid.add(n);spend.push({n,i:x.i})
+   if(x.item==='upgrade')b=applyUpgrade(b,x.i,cap);else b[x.i]={...b[x.i],locked:true}
+  }
+ }
+ return {board:b,cards,moves,spend,reroll:false,kept:true}
+}
+// 為什麼這手牌不行：用實際試放的結果講原因，不用套話
+function whyStuck(s,p,b){
+ const k=key(b),target=k>=0?'鑰匙房和女王':'建築師',n=p.moves.length,left=s.hand.length-p.moves.filter(m=>!p.cards[m.index].source).length
+ const need=doorsNeed(b)
+ if(fight(b)&&need)return '路已經通了，但開門前要清的房間還少 '+need+' 間，剩下的牌補不上。'
+ const now=bossRoute(b),active=reachable(b),cap=atlasRules(s).cap
+ if(!Number.isFinite(now.steps))return '現在找不到能走到'+target+'的路，中間被房間擋住了。'
+ const gap=now.gaps.length,used=new Set(p.moves.map(m=>m.index));let closer=0,early=0
+ for(const [i,near] of options(b,active))for(const [j,c] of p.cards.entries()){
+  if(used.has(j)||c.source||!offered.includes(c.id)||!eligible(b,i,{...c},near,active))continue
+  const t=place(b,i,{...c},cap);if(bossRoute(t).steps>=now.steps)continue
+  if(royalAtRisk(t))early++;else closer++
+ }
+ if(!closer&&early)return '能接的牌會先接到鑰匙房，可是女王那邊還沒通，鑰匙房會白白塌掉。'
+ if(!closer)return '離'+target+'還差 '+gap+' 格，'+(n?'放完後剩下的 ':'手上 ')+left+' 張，沒有一張能讓路更近。'
+ return '離'+target+'還差 '+gap+' 格，'+(n?'放完後剩下的 ':'手上 ')+left+' 張接不完。'
 }
 export function calculate(s,o){
  validate(s,o)
  const road=s.rush&&o.mode==='road'
  const protectedCells=road?reserveRoad(s.board):[]
- s=constrain(s,{...o,pathCells:protectedCells})
+ s=constrain(s,{...o,pathCells:protectedCells,protectRewards:true})
  const cap=atlasRules(s).cap, notes=[], warnings=[]
+ let placedAlready=!o.console&&o.began===o.round&&!!o.round
  let p
- if(o.console)p=rewards(s,o)
+ const kept=!o.console&&s.rush?followLock(s,o):null
+ if(kept){p=kept;placedAlready=true}
+ else if(o.console)p=rewards(s,o)
  else {
   p=s.rush?speedPlan(s,o,notes):planTurn(s)
   if(s.rush&&!p.reroll){
    p.board=pad(p.board,p.moves,p.cards,cap,o.buffer,o.target||"add",road)
   }
-  p=minimumTurn(s,o,p)
+  if(!placedAlready)p=minimumTurn(s,o,p) // 這輪已經放過牌，就不用再湊「至少放一張」
   if(s.rush&&!p.reroll&&fight(p.board))buildReturn(s,o,p,spares)
  }
  if(!o.console&&o.field){
@@ -363,7 +492,7 @@ export function calculate(s,o){
   const from=first.index,to=f.index
   if(from!==to)p.moves=p.moves.map(m=>({...m,index:m.index===from?to:m.index===to?from:m.index}))
  }
- if(road&&p.moves.some(m=>protectedCells.includes(m.i)&&p.cards[m.index].id!=='path'))warn('這樣會把房間放到主路上。先別放，請改選一張路徑。')
+ if(road&&!kept&&p.moves.some(m=>protectedCells.includes(m.i)&&p.cards[m.index].id!=='path'))warn('這樣會把房間放到主路上。先別放，請改選一張路徑。')
  const actions=checkPlan(s,o,p),b=p.board, a=reachable(b), k=key(b),route=bossRoute(b), leaves=spares(b)
  const extra=afterRun(b,atlasRules(s))
  const summary=displayedTotals(b,a,atlasRules(s))
@@ -371,16 +500,18 @@ export function calculate(s,o){
  let goal='',tip='',ideal=[]
  if(o.console){
   goal='建築師控制台'
+  for(const [i,chain] of p.risks)warnings.push('先別放 '+coord(i)+'！'+(o.shotReward==='access'?'下趟接鑰匙時會連帶接通 ':'會連帶接通 ')+chain.length+' 間舊獎勵房（'+chain.map(coord).join('、')+'），離場會一起變不穩定。')
+  if(p.liveSlots.length)warnings.push('避開 '+p.liveSlots.map(coord).join('、')+'。新獎勵房現在就會接通，可能還沒領到就消失。')
   tip='只放遊戲有亮的格子。下趟貼新圖，再看哪裡塌了、建築師搬去哪裡。'
   if(liveKey(s.board)){
    const from=coord(k)
    goal='建築師控制台 · 原盤鑰匙已通'
-   tip=a.has(4)?'若還沒打女王，處理完控制台後到 '+from+' 啟動儀式，等它結束再去 E1 打女王。若已打完，先領寶庫。':'原本的 '+from+' 已連通，但 E1 尚未接上。確認遊戲的入口和可走路線。'
+   tip=fight(b)&&!doorsNeed(b)?'若還沒打女王，處理完控制台後到 '+from+' 啟動儀式，等它結束再去 E1 打女王。若已打完，先領寶庫。':'原本的 '+from+' 已連通，但還不能確認女王門能開。先檢查 E1 和遊戲門上的提示。'
    notes.unshift('原本就能走到 '+from+'，不用拆路，也不必再放一間皇家通道室。')
-   if(p.moves.some(m=>!a.has(m.i)))warnings.push('寫「備選」的房間這趟走不到。遊戲讓你跳過就跳過。')
+
   }
   if(!o.rewards.includes('access')&&k===-1)warnings.push('沒看到皇家通道室。確認神廟有沒有 75 級、左邊卡片有沒有漏。')
-  if(!p.moves.length)warnings.push('現在沒有適合放獎勵的格子，先別堵住中間的路。')
+  if(!p.moves.length)warnings.push('沒有安全的亮格。能跳過就跳過，否則先換一張卡看亮格。')
  }else if(!s.rush){
   goal='把房間串起來，兩隻王都跳過'
   const chain=chainFor(s.board,s)
@@ -414,11 +545,17 @@ export function calculate(s,o){
  }
  const count=o.console?0:p.moves.length
  const redraw=!o.console&&!!p.reroll
- const blocked=!o.console&&(!count||redraw)
+ const finished=placedAlready&&!count&&!redraw&&!actions.length
+ const blocked=!o.console&&(!count&&!placedAlready||redraw)
  if(blocked){
   goal=redraw?'先重骰，別開廟':s.hand.length?'這手牌先別放':'請核對手牌'
-  tip=redraw?(count?'放完上列卡片後，':'')+'用普希瓦爾聖徽重骰剩餘手牌，再匯入新截圖。':'先別開廟。'+(s.hand.length?'先看路的方向和遊戲亮格，再看看有沒有能加房的聖徽。':'請補上手牌，若本輪已放完，請直接核對遊戲畫面。')
-  if(!count)warnings.unshift('還沒放牌。一般要先放至少一張才能開廟。保房、升階、重骰都不算。')
+  tip=redraw?(count?'放完上列卡片後，':'')+'用普希瓦爾聖徽重骰剩餘手牌，再匯入新截圖。':'先別開廟。'+(s.hand.length?'選一張牌拍亮格。塌成的通道不能當新路起點，旁邊能不能放一般房請看亮格。':'請補上手牌，若本輪已放完，請直接核對遊戲畫面。')
+  if(!count){
+   const old=reachable(s.board)
+   const saved=s.board.flatMap((c,i)=>restricted.includes(c?.id)&&c.id!=='access'&&!old.has(i)?[i]:[])
+   if(saved.length)warnings.push('已避開會接通舊獎勵房的格子。可以換一張牌看亮格。')
+   warnings.unshift('這次沒有排到安全位置。開廟前至少要放一張，保房、升階、重骰都不算。')
+  }
  }else if(!o.console&&s.rush&&fight(b)&&doorsNeed(b)){
   goal='先補開門條件'
   tip='路通了，但能清的房間可能太少。先看門上要求，別急著打王。'
@@ -436,23 +573,33 @@ export function calculate(s,o){
  if(!o.console&&s.rush&&!fight(b)&&!blocked&&bossRoute(s.board).steps<=route.steps&&(!road||missingRoad(b)>=missingRoad(s.board)))
   warnings.unshift('這手牌還接不到王。先看遊戲還有哪些路徑能放，別為了省一趟把主路堵住。')
  const loot=exposedRewards(b).filter(i=>i!==k)
- if(loot.length)notes.push('這些獎勵房離開後可能會消失，記得先拿 '+loot.map(i=>coord(i)+' '+zh[b[i].id]).join('、'))
+
+ if(loot.length)warnings.push('這些獎勵房離場會變不穩定，能進去就先拿 '+loot.map(i=>coord(i)+' '+zh[b[i].id]).join('、'))
  if(!o.console&&s.rush&&k>=0&&count&&!redraw){
   const path=beforeDoor(b)
   notes.unshift('試蓋結果　鑰匙 '+coord(k)+(adj[k].some(j=>path.has(j))?' 已接':' 未接')+' ／ 女王入口 E1 '+(path.has(4)?'已接':'未接')+' ／ '+(doorsNeed(b)?'要先多清幾間房':fight(b)?'預估可開門':'還要鋪路'))
  }
  if(!o.console&&o.denied?.length)notes.unshift('本輪已排除 '+o.denied.map(x=>coord(x.i)).join('、')+' 對應的卡型。')
+ if(!o.console&&s.rush){
+  const target=k>=0?k:architect(b)
+  if(target>=0&&!a.has(target)){
+   const group=[...reachable(b,target)].filter(i=>i!==target&&restricted.includes(b[i]?.id)&&b[i].id!=='access')
+   if(group.length&&k>=0)warnings.unshift('去鑰匙房會順路接通 '+group.map(i=>zh[b[i].id]).join('、')+'，記得先領再離開。')
+   else if(group.length)warnings.unshift(coord(target)+' 已跟 '+group.map(coord).join('、')+' 串在一起。接王也會接通這些獎勵房，這趟先避開。要一起領才手動接，接完請貼新圖。')
+  }
+ }
  const analysis=advice(s,o,p,a)
  if(!o.console&&p.moves.length&&p.moves.every(m=>p.cards[m.index].source))
   notes.unshift('用烏爾摩堤聖徽加房。放好後看「運行神廟」能不能按。')
  if(!o.console&&p.moves.length&&p.moves.every(m=>p.cards[m.index].id==='path'))
   notes.unshift('這趟只放路。放好後看「運行神廟」能不能按。')
+ // 整條路已接到 E1：保住 E1，路一定連著入口，中間就不會斷
+ const lockAt=s.inventory.findIndex((v,n)=>v==='lock'&&!p.spend?.some(m=>m.n===n))
+ const tipLock=!o.console&&s.rush&&!blocked&&a.has(4)&&b[4]&&!b[4].locked&&!restricted.includes(b[4].id)&&b[4].id!=='architect'&&lockAt>=0?{i:4,n:lockAt}:null
  const used=new Set(p.moves.map(m=>m.index))
  const cycle=cycleInfo(s,o,p,blocked,fight(b))
  const order=o.console||blocked?null:runOrder(b,s.rush)
- if(o.console&&actions.length&&o.shotReward&&actions[0].card.id!==o.shotReward){
-  warnings.unshift('你拍圖時點了別張牌。回遊戲先選「'+offerName(actions[0].card.id)+'」，看 '+coord(actions[0].i)+' 有亮才放。沒有亮就重拍。')
- }
+ if(o.console&&actions.length&&o.limit>1)notes.unshift('這次只排一間。放完請保存，點下一張獎勵卡，再貼新圖。')
  const safety=p.comparison??(road&&!blocked&&!o.console?forecastRoad(s,p,order):null)
  if(p.comparison&&cycle&&!cycle.ok&&p.comparison.bridge!=null)cycle.bridge=p.comparison.bridge
  if(safety?.protect){
@@ -461,5 +608,5 @@ export function calculate(s,o){
   analysis.notes[n]=medalName('lock')+'　可用在 '+coord(i)+'，保住路尾。遊戲有亮才用。'
  }
  if(safety?.route.length)routeCells.splice(0,routeCells.length,...new Set([...safety.route,...routeCells]))
- return {safety,order,cycle,count,blocked,redraw,analysis,goal,tip,actions,warnings,notes,routeCells:s.rush?routeCells:[],gaps,ideal,leaves,summary,board:b,spend:(p.spend||[]).map(m=>m.n),unused:s.hand.flatMap((_,i)=>used.has(i)?[]:[i+1])}
+ return {why:blocked?whyStuck(s,p,b):'',tipLock,holds:!!p.holds,optional:!!p.optional,nearKey:!!p.optional&&p.moves.some(m=>adj[m.i].includes(key(s.board))),kept:!!kept,safety,order,cycle,count,finished,blocked,redraw,analysis,goal,tip,actions,warnings,notes,routeCells:s.rush?routeCells:[],gaps,ideal,leaves,summary,board:b,spend:(p.spend||[]).map(m=>m.n),unused:s.hand.flatMap((_,i)=>used.has(i)?[]:[i+1])}
 }

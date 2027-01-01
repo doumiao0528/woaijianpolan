@@ -1,15 +1,15 @@
 {
- "version": "1.14.1",
- "notes": "1.14.1：修正按住快捷鍵重複觸發、相容模式、問題紀錄",
+ "version": "1.20.0",
+ "notes": "神廟 F10 改成一步一步帶你放，第一次打開有說明",
  "files": {
-  "core.js": "1ab099d7b0bf720d9cffb35b290a6726ad4fba9f5ec0b73b1ab07f1c67018a8d",
-  "engine.js": "8478e603f01b4e8481e995a77d845ac6afec3745fcf944bb0576cb5979a86bc8",
-  "main.js": "011732c14df46dcfc8e4133fb5f4f97765fac78430e16461a1553ad30d1f9268",
-  "preload.js": "e773b71a5a9464fab99d5c368eee4ade38cad7212881bc06ba08742625181e9a",
-  "ui.js": "6e370d82729194065c03cf295dad3f64d6d11f8abdd3aa7921e0ad9453ad4723",
-  "index.html": "618e66d20dd6c543c631d07959b6d9233853cf9679492368cf53842e0550a13b",
+  "core.js": "bf917cbf448bde1e3ec2b57a3ca58c7167b8cfb3ce2f55af50fa6e1d23b733d7",
+  "engine.js": "9c76fb87b7236fc58999bd4fb4d77d87c203dab07ca9067508533a8e63217e3c",
+  "main.js": "9f66d4be7e89ba79bb0a0669720d2acb771f11d48c17a4ee84b3e3290c8e71bd",
+  "preload.js": "0e1096699e9affbb6d6016807875e9883bb301263eab872e11361990549df243",
+  "ui.js": "894d4b25217f244a9661593b030eff69287ef8b2e96bb16c4dff23039d40a6a3",
+  "index.html": "805a2a0d1733cda4d4cd4cdfc956959b7130bcfaaccc4d665c671c0d5052edc5",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "d0f898afad916654e04f6ef5d0c4a2312da56f05fbfa6b92a719cb24a0d41a0b"
+  "package.json": "06bd922d17730bd0fe1f8f703cdd0d1f9939b6c9987d7df1fd09c3c96650b8f6"
  }
 }

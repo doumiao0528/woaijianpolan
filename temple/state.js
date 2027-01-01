@@ -304,7 +304,7 @@ export function waystonePlan(state, plan, reroll = plan.reroll) {
 
 export function openTemple(settings, added) {
   const { active, target, remaining } = waystoneSettings(settings)
-  const count = active + added
+  const count = Math.min(8, active + (Number.isInteger(added) && added > 0 ? added : 0))
   if (!count || remaining === 1) return { active: Math.max(0, count - 1), target, remaining: 10 }
   return { active: count, target, remaining: remaining - 1 }
 }
@@ -468,14 +468,14 @@ export function runLayout(state) {
     if (run.architectDefeated && c?.id === 'architect' && c.extra) return tile('architect')
     return c?.locked ? { ...c, locked: false } : c
   }
-  const entered = board.slice()
-  for (const i of run.rewards) entered[i] = null
-  const result = afterRun(entered, {
+  // Console placements can expose a previously isolated chain. Evaluate the
+  // complete board, retaining observed corrections rather than assuming that
+  // every room placed in the console automatically survives the exit.
+  const result = afterRun(board, {
     ...atlasRules(state),
     architectDefeated: run.architectDefeated,
     edits: run.edits,
   })
-  for (const i of run.rewards) if (!Object.hasOwn(run.edits, i)) result.board[i] = board[i]
   const changes = []
   const original = board.map((c, i) => {
     const next = result.board[i]

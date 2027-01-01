@@ -31,7 +31,7 @@ const formats = ['image/png','image/jpeg','image/bmp','image/webp','image/avif']
 const instructions = '開啟遊戲的神廟建造畫面，讓整座棋盤、左側房間卡與右側聖徽入鏡。移開游標收起提示框，重新截取原尺寸 PNG。'
 let closeActive = null
 
-export async function importShot(file, state, consoleMode=false,autoReward=false,allowRun=false) {
+export async function importShot(file, state, consoleMode=false,autoReward=false,allowRun=false,quick=false) {
   closeActive?.()
   return new Promise(resolve => {
     const modal = document.createElement('dialog')
@@ -70,6 +70,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
     const loading=modal.innerHTML
     function fail(msg,data) {
       if (ended) return
+      if (quick) return end({problem:data?.blank?'blank':data?'noboard':'error',msg})
       stop()
       const preview=data?.width>0 && data?.height>0
       const manual=preview&&!data.blank
@@ -137,7 +138,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           if (!data.geometry || !data.board || !Object.keys(data.board).length)
             return fail(points?'兩個位置對不上棋盤，請再點一次，或換一張遊戲截圖。':'沒找到棋盤。先看下圖是不是遊戲的神廟主控台。',data)
           if (Object.keys(data.board).length<48)
-            return fail('可辨識格子不足，請關閉遮住棋盤的面板再截圖。',data)
+            return quick?end({problem:'cover'}):fail('可辨識格子不足，請關閉遮住棋盤的面板再截圖。',data)
           try {
             url ||= URL.createObjectURL(file)
             if(data.consoleMode)consoleMode=true
@@ -159,6 +160,12 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
       const hidden = new Set(data.hidden??[])
       const mismatches = new Set(Object.keys(data.conflicts??{}).map(Number))
       const pathSource = new Set()
+      // 打完建築師，圖示會變灰、又被自己的人像蓋住，單看圖認不出來。獎勵台就在建築師房裡，
+      // 只要棋盤上別處沒有建築師，人像站的那格就是他；上一張圖有記到位置就再對一次
+      if(consoleMode&&data.markers?.length===1){
+        const [i]=data.markers,was=state.board.findIndex(c=>c?.id==='architect')
+        if(board[i]&&board[i].id!=='architect'&&dirty.has(i)&&(was<0||was===i)&&!Object.values(board).some(c=>c?.id==='architect')){board[i]={id:'architect',t:1};dirty.delete(i)}
+      }
       for (let i=0;i<81;i++) {
         const cell = board[i], old = state.board[i]
         if (!Object.hasOwn(board,i)) {
@@ -205,13 +212,13 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
       // confirmation, no highlighted placement and all 81 cells accounted for.
       const runChoice=allowRun&&!data.hand?.items?.length&&!data.highlights?.cells?.length
       if(runChoice)consoleMode=false
-      const trays = consoleMode ? ['hand'] : ['hand','inventory']
+      const trays = ['hand','inventory']
       let limit=0
       if(consoleMode){
         $('#ts-shot-title').textContent='建築師獎勵 · 核對候選房與亮格'
         $('.ts-hint').innerHTML='<b>遊戲還讓你放幾間？</b><div id="ts-limits">'+[1,2,3,4,5,6].map(n=>'<button type="button" data-limit="'+n+'">'+n+'</button>').join('')+'</div>看遊戲還能放幾間。3 個亮格不一定能放 3 間。右邊的 4/6 是聖徽數量。'
         $('#ts-greenBox').hidden=false
-        $('#ts-greenBox').innerHTML='<b>可放的空格</b><div id="ts-coords"></div><p>點左圖空格就能補選或取消。只標遊戲有亮的格子。</p>'
+        $('#ts-greenBox').innerHTML='<b>這張獎勵卡可以放的位置</b><div id="ts-coords"></div><label>拍圖時選了哪張？ <select id="ts-card"></select></label><p>請核對金框和亮格。點左圖空格可補選或取消。換卡請重新拍圖。</p>'
         $('#ts-limits').onclick=e=>{
           if(!e.target.dataset.limit)return
           limit=Number(e.target.dataset.limit)
@@ -225,7 +232,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
       const lights=new Set(data.highlights?.cells||[])
       const guess=data.highlights?.selected??-1
       const picker=$('#ts-card')
-      if(!consoleMode&&lights.size){
+      if(consoleMode||lights.size){
         $('#ts-greenBox').hidden=false
         $('#ts-coords').textContent=[...lights].map(coord).join('、')
         picker.onchange=validate
@@ -234,9 +241,9 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
         const tray = data[key]
         const items = tray?.items||[]
         const isHand = key==='hand'
-        const opts = consoleMode ? restricted : isHand ? handIds : medals
+        const opts = isHand ? (consoleMode ? restricted : handIds) : medals
         const warning = []
-        if (!tray && consoleMode) warning.push('沒有讀到獎勵卡。請拍到控制台左側候選房，或返回手動加入。')
+        if (!tray && consoleMode && isHand) warning.push('沒有讀到獎勵卡。請拍到控制台左側候選房，或返回手動加入。')
         else if (!tray) warning.push('未讀到'+trayNames[key]+'，上次的資料會清掉。回到主畫面後可以自己補。')
         else {
           if (tray.partial) warning.push(trayNames[key]+'可能未拍完整，請核對數量。')
@@ -252,9 +259,11 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
             const valid = opts.includes(v)
             return '<label class="ts-slot"><span>'+(i+1)+'</span><canvas width="66" height="66" aria-hidden="true"></canvas>'+
               '<select aria-label="'+trayNames[key]+(i+1)+'"'+(valid?'':' class="ts-unread"')+'><option value="">'+(valid?'略過':'？ 未辨識，略過')+'</option>'+
-              choices(opts,consoleMode?offerName:isHand?handName:medName,v)+'</select></label>'
+              choices(opts,isHand?(consoleMode?offerName:handName):medName,v)+'</select></label>'
           }).join('')
         holder.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>{
+          // Editing an already-bound slot can change which card owns its highlights.
+          if(isHand&&picker?.value===String([...holder.querySelectorAll('select')].indexOf(el)))picker.value=''
           el.classList.toggle('ts-unread',!el.value)
           validate()
         }))
@@ -267,7 +276,6 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
         $('#ts-run').onclick=()=>{
           const payload=validate()
           if(!payload||dirty.size||$('#ts-run').disabled)return
-          if(!data.inventory)payload.patch.inventory=state.inventory
           end({...payload,inTemple:true})
         }
       }
@@ -340,7 +348,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           const t = Number($('#ts-tier')?.value)||1
           const value = id ? tile(id,t,Number($('#ts-mask')?.value)||15) : null
           if (id==='path'&&i!==76) value.converted = $('#ts-old').checked
-          if ($('#ts-raised')?.checked&&t>minimum(id)) value.upgraded=true
+          if ($('#ts-raised')&&t>minimum(id)) value.upgraded=$('#ts-raised').checked
           board[i]=value
           if(value)lights.delete(i)
           for (const set of [dirty,missing,mismatches,pathSource,hidden]) set.delete(i)
@@ -369,9 +377,15 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           const c=raw[j]&&cardFrom(raw[j])
           slot.querySelector('span').innerHTML=(j+1)+(c?.id==='path'?pathIcon(c.mask):'')
         })
+        let shotIndex=-1
         if(consoleMode){
+          const previous=picker.options.length?picker.value:(guess>=0?String(guess):'')
+          picker.innerHTML='<option value="">請選一張獎勵卡</option>'+raw.map((v,j)=>v?
+            '<option value="'+j+'">'+(j+1)+' · '+hex(offerName(v))+(guess===j?'（疑似選中）':'')+'</option>':'').join('')
+          picker.value=previous
+          if(picker.value)shotIndex=raw.slice(0,+picker.value).filter(Boolean).length
           $('#ts-coords').textContent=cells.length?cells.length+' 格 · '+cells.map(coord).join('、'):'沒讀到亮格。請選中獎勵卡重拍，或點左圖補選。'
-          pending=!limit||!raw.some(Boolean)
+          pending=!limit||!raw.some(Boolean)||(cells.length>0&&shotIndex<0)
         }else if(lights.size){
           const previous=picker.value
           picker.innerHTML='<option value="">請選一張牌</option>'+raw.map((v,j)=>v?
@@ -385,7 +399,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           }
           $('#ts-coords').textContent=cells.map(coord).join('、')||'請核對亮格是否為空格'
         }
-        const inventory=consoleMode?state.inventory:values('inventory').filter(Boolean)
+        const inventory=values('inventory').filter(Boolean)
         const next=applyCapture(state,{board,hand,inventory})
         const count = trays.reduce((s,k)=>s+values(k).filter(x=>!x).length,0)
         const items = [...notes]
@@ -394,8 +408,8 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           (count?'略過 '+count+' 個欄位。':'')+(dirty.size?'將保留 '+dirty.size+' 格要確認，請先修正再規劃。':'')
         $('#ts-status').textContent=message
         $('#ts-confirm').disabled=next===state||pending
-        if(pending)$('#ts-status').textContent=consoleMode?(!raw.some(Boolean)?'找不到獎勵房。請確認是打完建築師的畫面。':'請先點選剩餘次數。'):'先選拍圖時點的牌，或選「先不看亮格」。'
-        const skipped=count||trays.some(k=>data[k]?.partial)||(!consoleMode&&(!data.hand||raw.includes('sacrificial')||!data.inventory))
+        if(pending)$('#ts-status').textContent=consoleMode?(!raw.some(Boolean)?'找不到獎勵房。請確認是打完建築師的畫面。':!limit?'請先點選剩餘次數。':'請核對亮格是左邊哪張獎勵卡的。'):'先選拍圖時點的牌，或選「先不看亮格」。'
+        const skipped=count||trays.some(k=>data[k]?.partial)||!data.hand||raw.includes('sacrificial')||(!consoleMode&&!data.inventory)
         const review=skipped?'有卡片或聖徽沒讀完整，請補齊或核對數量。':''
         $('#ts-confirm').textContent=dirty.size||review||consoleMode&&!cells.length?'先存著，等我確認':'確認，幫我算'
         if(runChoice){
@@ -406,7 +420,7 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
           if(dirty.size)$('#ts-status').textContent='看左圖下方，先確認有問號的格子。'
           $('#ts-confirm').textContent='回建造補牌'
         }
-        return next===state||pending?null:{field,review,reward:consoleMode?{limit,shotReward:raw[guess]||null,rewards:raw.filter(Boolean),slots:cells}:null,patch:{board:next.board,hand:next.hand,inventory:next.inventory},uncertain:[...dirty],notes:items}
+        return next===state||pending?null:{field,review,reward:consoleMode?{limit,shotReward:raw.filter(Boolean)[shotIndex]||null,shotIndex,rewards:raw.filter(Boolean),slots:cells}:null,patch:{board:next.board,hand:next.hand,inventory:next.inventory},uncertain:[...dirty],notes:items}
       }
       $('#ts-confirm').onclick=()=>{
         const payload=validate()
@@ -415,6 +429,29 @@ export async function importShot(file, state, consoleMode=false,autoReward=false
       editor(focus)
       crops()
       validate()
+      if (quick) {
+        // 我愛撿破爛的 F10：讀得完整就直接交回，有看不清楚的就把位置交回去，不自己猜
+        const seen=k=>(data[k]?.items||[]).map((item,i)=>({item,...data[k].positions[i]}))
+        const geo={g,width,height,hand:seen('hand'),inventory:seen('inventory'),guess,cells:[...lights]}
+        for(const i of pathSource)if(!missing.has(i)&&!mismatches.has(i)&&!hidden.has(i)&&!(data.uncertain??[]).includes(i))dirty.delete(i)
+        for(const i of data.soft??[])if(!missing.has(i)&&!pathSource.has(i))dirty.delete(i) // 階級不影響能不能放，沿用舊紀錄或最低階
+        if(dirty.size)return end({problem:'cells',geo,cells:[...dirty]})
+        if((data.hand?.items||[]).some(c=>c?.id==='sacrificial'))return end({problem:'sacrificial',geo})
+        const bad=k=>$('#ts-'+k)?[...$('#ts-'+k).querySelectorAll('select')].flatMap((e,i)=>e.value?[]:[i]):[]
+        const cards=bad('hand'),meds=consoleMode?[]:bad('inventory')
+        if(cards.length||meds.length)return end({problem:'cards',geo,cards,meds})
+        if(runChoice){
+          const payload=validate()
+          if(!payload)return end({problem:'state',geo})
+          if(!data.inventory)payload.patch.inventory=state.inventory
+          return end({...payload,inTemple:true,geo})
+        }
+        limit=1
+        if(consoleMode&&(guess<0||!lights.size))return end({problem:'pick',geo,access:Object.values(board).some(c=>c?.id==='access'),offer:(data.hand?.items||[]).some(c=>c?.id==='access')})
+        if(!consoleMode&&lights.size)picker.value='ignore'
+        const payload=validate()
+        return end(payload?{...payload,uncertain:[],geo}:{problem:'state',geo})
+      }
       $('[data-back]').focus({preventScroll:true})
     }
   })

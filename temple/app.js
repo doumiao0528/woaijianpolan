@@ -1,10 +1,11 @@
 import {track,showStats} from './personal.js'
+import {logCollapse,showCollapse} from './collapse.js'
 import {cyclePhase,liveKey} from './cycle.js'
 import {fieldKey,shape,pathIcon,pathSource} from './field.js'
 import {phaseNames,normalizeRound,transition,finishRound,boardDiff,audit} from './round.js'
-import {completedPrefix,runOrder,activeOrder} from './guard.js'
+import {completedPrefix,runOrder,activeOrder,lockDone,lockOff,lockKey} from './guard.js'
 import {openTemple,waystoneSettings,initial,demo,restore,medallions} from './state.js'
-import {tile,paths,minimum,coord,linked,reachable} from './engine.js'
+import {tile,paths,minimum,coord,linked,reachable,atlasRules} from './engine.js'
 import {offered,rooms,restricted,medallionRooms} from './rooms.js'
 import {artwork,medallionArt,medal} from './icons.js'
 import {zh,medalName,label,cardLabel,dir} from './zh.js'
@@ -14,7 +15,7 @@ import {ledger} from './ledger.js'
 import {guide} from './guide.js'
 const $=s=>document.querySelector(s),on=(s,f)=>$(s).onclick=f,html=(s,h)=>$(s).innerHTML=h,
  esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-const modes={road:'中線速刷',rush:'最短路',snake:'長期養房'}
+const modes={road:'中線速刷',rush:'最短路',snake:'長期養房（先別用）'}
 const fresh=()=>({s:initial(),o:{level:75,mode:'road',buffer:4,round:1,stage:'plan',console:false,slots:[],rewards:[],limit:1},uncertain:[],notes:[],sample:false})
 let d=fresh(),hist=[],p=null,worker,done=0,preview=true,timer,confirmed=false,busy=false
 const msg=t=>{$('#notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',5000)}
@@ -25,7 +26,16 @@ function read(str){
  delete o.field
  delete o.denied
  normalizeRound(o)
- if(o.console&&o.slots.length)o.review='已讀取存檔，請核對遊戲現在的候選房和亮格。'
+ delete o.shotIndex
+ delete o.shotReward
+ if(o.console){o.slots=[];o.review='已載入存檔。請重選獎勵卡，再標亮格或貼新圖。'}
+ if(o.savedSafety&&!o.savedSafety.every(v=>typeof v==='string'))delete o.savedSafety
+ if(typeof o.review!=='string')delete o.review
+ if(typeof o.compare!=='string')delete o.compare
+ if(!Number.isInteger(o.began))delete o.began
+ if(!(o.rw&&Number.isInteger(o.rw.round)&&Array.isArray(o.rw.base)))delete o.rw
+ if(!(o.lock&&typeof o.lock.key==='string'&&Array.isArray(o.lock.base)&&Array.isArray(o.lock.steps)&&o.lock.steps.every(x=>x&&Number.isInteger(x.i))&&o.lock.inv&&typeof o.lock.inv==='object'))delete o.lock
+ if(!Array.isArray(o.locks)||!o.locks.every(Number.isInteger))delete o.locks
  if(o.stage==='next')s.hand=[]
  if(!restricted.slice(1).includes(o.focus))o.focus='reward'
  if(!Object.hasOwn(medallions,o.target))o.target='add'
@@ -76,6 +86,7 @@ function wayPanel(){
   const notice=changes||risk.length?'<div class="safeRoad">'+(changes?'<p>'+esc(changes)+'</p>':'')+risk.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':''
   html('#globalMedals',loop+turns+notice+top+reroll)
  on('#waySettings',()=>{
+  if(done)return msg('請先保存勾好的步驟，再登記善堤比聖徽。')
   const field=(id,t,value,min,max)=>'<label>'+t+' <input type="number" min="'+min+'" max="'+max+'" id="'+id+'" value="'+value+'"></label>'
   modal('善堤比聖徽 · 全廟','<p>用一枚，整座神廟就多一條換界石詞綴。開廟才知道是哪條。最多 8 條，每開 10 次少 1 條。想快刷可以先留著。</p><div class="wayForm">'+
    field('wActive','目前條數',w.active,0,8)+field('wLeft','距減少還有幾次',w.remaining,1,10)+field('wTarget','想維持幾條',w.target,0,8)+
@@ -152,15 +163,15 @@ function board(){
   g.onmouseleave=hint
   g.onclick=()=>{
    if(o.stage==='next')return msg('這是上輪參考圖，請先匯入新盤。')
+   if(p&&done)return msg('請先保存已放的步驟，再更改棋盤。')
    if(o.console&&d.uncertain.includes(i))return pick('cell',i)
    if(o.field&&!o.console&&!d.uncertain.length){
     if(s.board[i])return msg('這裡已經有房間。想改房間，先把左邊「遊戲亮格」改成「不指定」。')
-    if(p&&done)return msg('先按「保留已放，核對下一張」再標新亮格。')
     change(()=>{const f=o.field;f.cells=f.cells.includes(i)?f.cells.filter(x=>x!==i):[...f.cells,i];f.kind='manual'})
     return
    }
-   if(o.console){if(!s.board[i])change(()=>o.slots=o.slots.includes(i)?o.slots.filter(x=>x!==i):[...o.slots,i]);else msg('這裡已經有房間。請點遊戲有亮的空格。')}else pick('cell',i)}
-  g.oncontextmenu=e=>{e.preventDefault();if(i!==76&&o.stage==="plan"&&!o.field)change(()=>{s.board[i]=null;d.uncertain=d.uncertain.filter(x=>x!==i)})}
+   if(o.console){if(!o.shotReward)return msg('先在左邊選這張圖裡點亮的獎勵卡。');if(!s.board[i])change(()=>o.slots=o.slots.includes(i)?o.slots.filter(x=>x!==i):[...o.slots,i]);else msg('這裡已經有房間。請點遊戲有亮的空格。')}else pick('cell',i)}
+  g.oncontextmenu=e=>{e.preventDefault();if(!done&&i!==76&&o.stage==="plan"&&!o.field)change(()=>{s.board[i]=null;d.uncertain=d.uncertain.filter(x=>x!==i)})}
  })
  $('#source').textContent=(d.sample?'範例 · ':'')+(o.stage==='next'?'上一趟的圖，請貼新圖':p&&preview?'照建議放完的樣子':'目前棋盤')
  $('#toggle').disabled=!p;$('#toggle').textContent=preview?'看原本的圖':'看放好後的圖'
@@ -186,14 +197,22 @@ function pick(kind,i){
      if(c.id==='path'&&i!==76)c.converted=$('#conv').checked
      if($('#lock').checked)c.locked=true
     }
-    s.board[i]=c;d.uncertain=d.uncertain.filter(x=>x!==i);o.slots=o.slots.filter(x=>x!==i)
-   }else if(reward)o.rewards.push(c.id)
+    s.board[i]=c;d.uncertain=d.uncertain.filter(x=>x!==i)
+    if(o.console){o.slots=[];delete o.shotReward;delete o.shotIndex}
+   }else if(reward){
+    o.rewards.push(c.id)
+    if(o.rewards.length===1){o.shotIndex=0;o.shotReward=c.id}
+   }
    else s[kind].push(c)
   });dlg.close()
  })
 }
 function tray(kind,title,list,max){
  return '<div class="row"><h3>'+title+' · '+list.length+'</h3><button data-add="'+kind+'" '+(list.length>=max?'disabled':'')+'>＋ 加入</button></div><div class="tray">'+list.map((c,i)=>'<button title="點一下移除" data-cut="'+kind+':'+i+'"><b>'+(i+1)+'</b>'+(kind==='inventory'?medal(c)+medalName(c):kind==='rewards'?img(c)+offerName(c):(c.id==='path'?pathIcon(c.mask):img(c.id))+cardLabel(c))+' ×</button>').join('')+'</div>'
+}
+function rewardControls(o){
+ const options=o.rewards.map((id,i)=>'<option value="'+i+'" '+(o.shotIndex===i?'selected':'')+'>第 '+(i+1)+' 張 '+offerName(id)+'</option>').join('')
+ return '<div class="verify"><label>遊戲選中的獎勵卡<select id="rewardPick"><option value="">先選一張</option>'+options+'</select></label><p>只算這張牌。換牌後要重新標亮格或貼圖。已標 '+o.slots.length+' 格。</p></div>'
 }
 function fieldControls(s,o){
  if(!s.hand.length||o.console)return ''
@@ -264,7 +283,7 @@ function render(){
  const ck=(id,t,v)=>'<label><input type="checkbox" id="'+id+'" '+(v?'checked':'')+'> '+t+'</label>'
  const select=(key,title,items,show)=>'<label>'+title+' <select id="'+key+'">'+items.map(id=>'<option value="'+id+'" '+(o[key]===id?'selected':'')+'>'+show(id)+'</option>').join('')+'</select></label>'
  html('#form',(s.rush?ck('console','建築師已擊敗，選獎勵格',o.console):'')+
- (o.console?tray('rewards','可選的獎勵房',o.rewards,16)+select('focus',liveKey(s.board)?'想先拿哪個':'拿完鑰匙想選',restricted.slice(1),id=>offerName(id))+num('limit','還能放幾間',1,6)+'<p>看遊戲還能放幾間。亮格有漏就點一下，多了再點一次。</p>':tray('hand','房間手牌',s.hand,12)+fieldControls(s,o)+tray('inventory','已持有聖徽',s.inventory,6)+'<button id="commander" '+(s.inventory.length>=6?'disabled':'')+'>＋ 烏爾摩堤聖徽・指揮官</button>'+select('target','想找的聖徽',['add','lock','extra','reroll','upgrade','reward','waystone'],medalName))+
+ (o.console?tray('rewards','可選的獎勵房',o.rewards,16)+rewardControls(o)+num('limit','還能放幾間',1,6)+'<p>看遊戲還能放幾間。亮格有漏就點一下，多了再點一次。</p>':tray('hand','房間手牌',s.hand,12)+fieldControls(s,o)+tray('inventory','已持有聖徽',s.inventory,6)+'<button id="commander" '+(s.inventory.length>=6?'disabled':'')+'>＋ 烏爾摩堤聖徽・指揮官</button>'+select('target','想找的聖徽',['add','lock','extra','reroll','upgrade','reward','waystone'],medalName))+
  '<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">'+num('level','神廟區域等級',1,100)+(s.rush&&!o.console?num('buffer','岔路想留幾間房',4,12):'')+
  ck('atlasReady','已點滿 36 點神廟天賦',s.atlasReady)+(!s.atlasReady?ck('progress','已點「超凡進展」',s.progress)+ck('prerogative','已點「皇家特權」',s.prerogative):'')+'<p class="tiny">等級、天賦請手動確認。點手牌或聖徽可移除。</p>')
  if($('#commander'))on('#commander',()=>change(()=>s.inventory.push('add:commander')))
@@ -278,7 +297,12 @@ function render(){
   })
  })
  if($('#clearDenied'))on('#clearDenied',()=>change(()=>{delete o.denied}))
- $('#form').querySelectorAll('select:not(#fieldPick)').forEach(el=>el.onchange=()=>change(()=>{o[el.id]=el.value}))
+ if($('#rewardPick'))$('#rewardPick').onchange=e=>change(()=>{
+  const v=e.target.value
+  o.slots=[];delete o.shotIndex;delete o.shotReward
+  if(v!==''){o.shotIndex=+v;o.shotReward=o.rewards[+v]}
+ })
+ $('#form').querySelectorAll('select:not(#fieldPick):not(#rewardPick)').forEach(el=>el.onchange=()=>change(()=>{o[el.id]=el.value}))
  if($('#fieldPick'))$('#fieldPick').onchange=e=>change(()=>{
    const index=e.target.value
    if(index==='')delete o.field
@@ -291,7 +315,7 @@ function render(){
  }))
  document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>change(()=>{o.mode=el.dataset.mode;if(o.console&&o.mode==='snake')transition(o,'plan')}))
  document.querySelectorAll('[data-add]').forEach(el=>el.onclick=()=>pick(el.dataset.add))
- document.querySelectorAll('[data-cut]').forEach(el=>el.onclick=()=>change(()=>{const [k,j]=el.dataset.cut.split(':');(k==='rewards'?o:s)[k].splice(+j,1)}))
+ document.querySelectorAll('[data-cut]').forEach(el=>el.onclick=()=>change(()=>{const [k,j]=el.dataset.cut.split(':');(k==='rewards'?o:s)[k].splice(+j,1);if(k==='rewards'){o.slots=[];delete o.shotIndex;delete o.shotReward}}))
  html('#action',d.uncertain.length?'<div class="error">請點紅格逐一核對，還有 '+d.uncertain.length+' 格。<br>'+d.uncertain.map(coord).join('、')+'</div>':
  '<label><input id="check" type="checkbox" '+(confirmed||d.sample?'checked':'')+'> '+(d.sample?'這是練習用的圖':'房間、牌、路的方向和等級都看過了')+'</label><button class="accent" id="solve" '+(confirmed||d.sample?'':'disabled')+'>幫我算怎麼放</button>')
  if($('#check')){$('#check').onchange=e=>{confirmed=e.target.checked;$('#solve').disabled=!confirmed};on('#solve',solve)}
@@ -299,8 +323,14 @@ function render(){
 }
 function output(){
  const {s,o}=d
+ // Editing a different hand midway would silently discard ticks. Keep
+ // upload and explicit save/reject actions available instead.
+ for(const name of ['#form','#modes'])$(name).inert=!!done
  if(!p){
- const body=d.notes.map(t=>'<p class="warning">'+esc(t)+'</p>').join('')
+ const accessible=reachable(s.board)
+ const atRisk=[...accessible].filter(i=>restricted.includes(s.board[i]?.id)&&s.board[i].id!=='access')
+ const reminders=['run','loot'].includes(o.stage)&&atRisk.length?['離場會變不穩定，能進去就先領獎 '+atRisk.map(coord).join('、')]:[]
+ const body=[...reminders,...d.notes].map(t=>'<p class="warning">'+esc(t)+'</p>').join('')
  const problem=audit(d)
  if(o.stage==='next'){html('#output','<h3>第 '+o.round+' 輪 · 請貼新截圖</h3><p>'+esc(problem)+'</p><p>在遊戲開啟神廟主控台，按 Ctrl + Alt + F8，圖會自己進來。</p>');return}
  if(o.stage==='run'){
@@ -310,7 +340,7 @@ function output(){
    on('#closeRound',()=>$('#finish').click())
    return
   }
-  if(target.kind==='wait'){html('#output',orderBox(target));return}
+  if(target.kind==='wait'){html('#output',orderBox(target)+body);return}
   html('#output',orderBox(target)+body+'<div class="box">'+(target.kind==='architect'?'打完建築師後，開獎勵台、點一張候選房讓可放位置亮起，再貼圖。':'離場後，按上方「這輪結束 → 下一輪」。')+'</div>');return
  }
  if(o.stage==='loot'){html('#output','<h3>領完獎再離場</h3>'+body+'<p>確認寶箱和掉落都拿了。離開神廟後，按上方「這輪結束 → 下一輪」。</p>');return}
@@ -321,7 +351,7 @@ function output(){
  const intro={
   road:'想速刷女王，先用這條。中間被房間擋住時，工具會找旁邊能接的路。',
   rush:'想先打到王就選這條。工具會把能接通的一般房間也算進去。',
-  snake:'想把房間串起來升階就選這條。先點滿 36 點神廟天賦，養房時跳過兩隻王。'
+  snake:'作者說養房的判斷還會出錯，暫時不建議用。想把房間串起來升階才選這條。先點滿 36 點神廟天賦，養房時跳過兩隻王。'
  }[o.mode]
  const start=d.sample
   ? '<div class="warning">這是練習盤。按「幫我算怎麼放」試一次，貼上遊戲截圖就能換回自己的盤。</div>'
@@ -347,14 +377,16 @@ function output(){
  (current.returnLeg?'<button id="skipPrep">不幫下趟鋪路了，儲存已放的房間</button>':'')+
  '<button id="reject">這格放不了，換一格</button>'+
  (!current.card.source?'<button id="markNow">'+(done?'保留已放，核對下一張':checked?'重新標記這張牌':'手動選這張牌能放哪裡')+'</button>':'')+'</div>':''
- html('#output',orderBox(p.order)+(p.order&&p.order.kind!=='wait'?'':'<h3 class="big">'+p.goal+'</h3>')+'<p>'+(o.console?'獎勵 '+a.length+' 間':'這趟放 '+p.count+' 張')+'　·　'+(s.rush?'岔路尾端有 '+p.leaves.length+' 間':'能走到 '+reachable(p.board).size+' / 81')+'</p>'+
+ html('#output',orderBox(p.order)+(p.order&&p.order.kind!=='wait'?'':'<h3 class="big">'+p.goal+'</h3>')+'<p>'+(o.console?'獎勵 '+a.length+' 間':p.finished?'都放好了':'這趟放 '+p.count+' 張')+'　·　'+(s.rush?'岔路尾端有 '+p.leaves.length+' 間':'能走到 '+reachable(p.board).size+' / 81')+'</p>'+
  (p.order?.kind==='queen'?'<p>先開鑰匙，再打女王。只有遊戲亮起的格子才能放。</p>':'')+
  p.warnings.map(t=>'<div class="warning">'+esc(t)+'</div>').join('')+
  control+'<div class="steps">'+a.map((m,n)=>{const badge=p.analysis.marks?.find(x=>!x.optional&&x.i===m.i&&(m.card?.source===x.n+1||m.via==='聖徽 '+(x.n+1)));return '<button data-step="'+n+'" class="'+(n<done?'done':n===done?'sel':'')+'"><i>'+(n<done?'✓':n+1)+'</i><b>'+coord(m.i)+'</b>'+(badge?medal(badge.item):m.card?.id==='path'?pathIcon(m.card.mask):'')+'<span>'+esc(m.text)+'<small>'+m.via+' · '+m.why+'</small></span></button>'}).join('')+'</div>'+
- (a.length?'<p>'+(o.console?'放一間就再看一次亮格。變了就貼新圖。':'照編號放。看牌的圖案和箭頭，遊戲沒亮就停。')+'在遊戲放好才打勾。</p>':'')+
- (o.console&&done>0&&done<o.limit?'<button id="partial">只保存已放的 '+done+' 間，換圖再算</button>':'')+
- (a.length&&!p.blocked?'<div class="actions"><button class="accent" id="commit" '+(done===a.length?'':'disabled')+'>已經放好 → '+(o.console?'領獎':'下一階段')+'</button></div>':'')+
- (p.unused.length&&!o.console&&(p.count||p.redraw)?'<p>'+(p.redraw?'等待重骰':p.unused.length===s.hand.length?'用加房聖徽，保留手牌':'這趟先不用的牌')+'　'+p.unused.join('、')+'</p>':'')+
+ (done?'<p>已勾 '+done+' 步。請先保存，或點已勾步驟取消，再改左側資料或切換路線。</p>':'')+
+ (a.length?'<p>'+(o.console?'想繼續放，請保存這間，點下一張卡再貼圖。':'照編號放。看牌的圖案和箭頭，遊戲沒亮就停。')+'在遊戲放好才打勾。</p>':'')+
+ (!o.console&&done>0&&(done<a.length||p.blocked)?'<button id="keepPrefix">保存已放的 '+done+' 步，留在建造</button>':'')+
+ (o.console&&done>0&&done<o.limit?'<button id="partial">保存這間，換下一張獎勵圖</button>':'')+
+ ((a.length||p.finished)&&!p.blocked?'<div class="actions"><button class="accent" id="commit" '+(done===a.length?'':'disabled')+'>已經放好 → '+(o.console?(o.limit>done?'不放其他房，去領獎':'領獎'):'下一階段')+'</button></div>':'')+
+ (p.unused.length&&!o.console&&(p.count||p.redraw||p.finished)?'<p>'+(p.redraw?'等待重骰':p.finished?'剩下的牌不用放':p.unused.length===s.hand.length?'用加房聖徽，保留手牌':'這趟先不用的牌')+'　'+p.unused.join('、')+'</p>':'')+
  '<div class="box"><h3>'+(o.console?'建築師選項排序':'聖徽與順路房間')+'</h3>'+[...p.analysis.notes,...(p.analysis.choices||[])].map((t,i)=>'<p>'+(!o.console&&s.inventory[i]?medal(s.inventory[i]):'')+esc(t)+'</p>').join('')+
  (o.console?'':'<details><summary>各房可能掉落 · '+p.analysis.rows.length+' 間</summary><p>有 ★ 的房間可能掉你想找的聖徽。實際掉什麼看天賦和運氣。</p>'+p.analysis.rows.map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>')+'</div>'+
  '<div class="call">'+esc(p.tip)+'</div>'+p.notes.filter(t=>!t.startsWith('試蓋結果')&&!t.startsWith('已經比過')&&!t.startsWith('路接好')).map(t=>'<p>'+esc(t)+'</p>').join('')+
@@ -383,10 +415,15 @@ function output(){
    }
    d.notes=[(done?'保留已打勾的 '+done+' 步，剩餘手牌已重新編號。':'')+(mark?'請標出這張牌在遊戲中的亮格。':'已排除 '+cardLabel(card)+' 在 '+coord(current.i)+' 的放置。')]
   })
-  if(!mark&&(!o.field||o.field.cells.length)){
+  if(!mark&&(!o.field||o.field.cells.length)&&!audit(d)){
    confirmed=true;$('#check').checked=true;$('#solve').disabled=false;solve()
   }
  }
+ if($('#keepPrefix'))on('#keepPrefix',()=>change(()=>{
+  Object.assign(s,completedPrefix(s,p,done))
+  delete o.field;delete o.denied
+  d.notes=['只保存已打勾的 '+done+' 步，剩餘手牌已重新編號。請核對遊戲或貼一張新圖。']
+ }))
  if($('#skipPrep'))on('#skipPrep',()=>change(()=>{
   const placed=completedPrefix(s,p,done)
   s.board=placed.board;s.inventory=placed.inventory;s.hand=[]
@@ -400,7 +437,7 @@ function output(){
   const placed=a.slice(0,done)
   for(const m of placed)s.board[m.i]=p.board[m.i]
   o.rewards=o.rewards.filter((_,i)=>!placed.some(m=>m.index===i))
-  o.limit-=done;o.slots=[];o.placed=true;delete o.shotReward
+  o.limit-=done;o.slots=[];o.placed=true;delete o.shotReward;delete o.shotIndex
   d.notes=['已放的房間存好了。點下一張獎勵卡，再貼新圖。']
  }))
  if($('#commit'))on('#commit',()=>change(()=>{
@@ -413,14 +450,78 @@ function output(){
   d.notes=reward||p.order?.kind==='queen'?[p.tip]:['已存好。拿完東西再走，下趟記得貼新圖。']
  }))
 }
+// 遊戲畫面上的標示（F10）：讀圖、算好，再把每一步的位置和圖示交給主程式去畫
+let solved=null,solveErr=''
+const T1={path:'路徑',garrison:'衛兵所',commander:'指揮官之室',armoury:'倉庫',smithy:'青銅工坊',spymaster:'情報大師書房',synth:'義肢研究室',surgeon:'手術病房',golem:'工坊',alchemy:'靈魂密室',thaumaturge:'奇術師實驗室',corruption:'緋紅大廳',sacrifice:'獻祭祭壇',generator:'發電機房',vault:'密封密庫',access:'皇家通道室'}
+const wait=()=>new Promise(r=>{if(!worker)return r();solved=()=>{solved=null;r()}})
+const pics={}
+async function pic(src){return pics[src]??=await (async()=>{try{const b=await createImageBitmap(await (await fetch(src)).blob()),c=new OffscreenCanvas(56,56);c.getContext('2d').drawImage(b,0,0,56,56);const f=await c.convertToBlob(),r=new FileReader();return await new Promise(k=>{r.onload=()=>k(r.result);r.readAsDataURL(f)})}catch{return ''}})()}
+// 一輪一份計畫：第一次按 F10 算好就鎖住，之後每按一次只核對「放了沒、放對沒」。放錯格或那格放不了才重新規劃
+window.liveShot=async file=>{
+ if(busy)return {problem:'busy'}
+ document.querySelectorAll('dialog[open]').forEach(x=>x.close())
+ solveErr=''
+ const old=d.o.lock?.key===lockKey(d.o)?d.o.lock:null
+ const r=await ingest(file,false,true)
+ if(r?.problem==='pick')return {...r,reward:true,rw:{access:r.access,offer:r.offer,placed:[],loot:[]}}
+ if(!r||r.problem)return r||{problem:'error'}
+ const geo=r.geo
+ // 打完建築師：必放的鑰匙房、可放可不放的獎勵房、領獎、離開
+ const rewardInfo=()=>{const b=d.s.board,a=reachable(b);return {access:b.some(c=>c?.id==='access'),offer:d.o.rewards.includes('access'),placed:b.flatMap((c,i)=>c&&c.id!=='access'&&restricted.includes(c.id)&&!d.o.rw.base.includes(i)?[offerName(c.id)]:[]),loot:b.flatMap((c,i)=>c&&c.id!=='access'&&restricted.includes(c.id)&&a.has(i)?[offerName(c.id)]:[])}}
+ if(r.inTemple&&d.o.rw?.round===d.o.round)return {geo,reward:true,rw:rewardInfo(),cur:null}
+ if(r.reward&&d.o.rw?.round!==d.o.round){d.o.rw={round:d.o.round,base:d.s.board.flatMap((c,i)=>c&&c.id!=='access'&&restricted.includes(c.id)?[i]:[])};save()}
+ if(r.reward&&d.o.rewards.includes('access')&&d.o.shotReward!=='access'){await wait();return {problem:'access',geo,cards:[d.o.rewards.indexOf('access')],rw:rewardInfo(),reward:true}}
+ if(r.inTemple){const t=activeOrder(d);return {run:true,geo,order:t&&{kind:t.canExit?'exit':t.kind,title:t.title,steps:t.steps}}}
+ await wait()
+ const same=old&&!r.reward&&old.key===lockKey(d.o) // 還在同一輪
+ const now=same?lockDone(old,d.s.board,d.s.inventory):[]
+ const ok=now.flatMap((v,k)=>v&&!old.seen[k]?[old.steps[k]]:[]).map(x=>({i:x.i,name:x.name}))
+ const off=same?lockOff(old,d.s.board).map(i=>({i,name:T1[d.s.board[i].id]||zh[d.s.board[i].id]})):[]
+ // 選著的牌沒有亮在建議的格子：換一格再算
+ let swapped=0
+ for(let n=0;n<8&&p?.actions.length&&!r.reward&&geo.guess>=0&&geo.cells.length;n++){
+  const a=p.actions[0],c=d.s.hand[geo.guess]
+  if(!c||!a.card||a.card.source||shape(c)!==shape(a.card)||geo.cells.includes(a.i))break
+  change(()=>{d.o.denied=[...(d.o.denied||[]),{shape:shape(c),i:a.i}]})
+  swapped++;autoAnalyze();await wait()
+ }
+ if(!p)return {problem:'solve',msg:solveErr||audit(d),geo}
+ const steps=p.actions.map(a=>{
+  const id=a.card?.id,src=a.card?.source,item=a.card?(src?d.s.inventory[src-1]:null):d.s.inventory[a.medalIndex]
+  return {i:a.i,...(id?{id}:{}),...(item?{item}:{}),...(src?{src:1}:{}),name:item?medalName(item).split('・').join('：'):r.reward?offerName(id):T1[id]||zh[id]||a.text,mask:id==='path'?a.card.mask:0,from:item?(src?src-1:a.medalIndex):a.index}
+ })
+ if(p.tipLock&&!r.reward&&!p.kept)steps.push({i:p.tipLock.i,item:'lock',opt:1,name:medalName('lock').split('・').join('：'),mask:0,from:p.tipLock.n})
+ const re=!r.reward&&p.redraw?{i:76,item:'reroll',opt:1,re:1,why:p.why,name:'用聖徽重骰手牌',mask:0,from:d.s.inventory.indexOf('reroll')}:null
+ if(re)steps.push(re)
+ let list=steps.map(x=>({...x,done:false})),event='start'
+ const carry=same?old.steps.filter((_,k)=>now[k]).map(x=>({...x,fixed:true})):[] // 重新規劃時，做完的步驟留在清單上
+ if(!r.reward&&(!p.redraw||steps.length>1)){
+  if(p.kept){
+   const L=d.o.lock;L.seen=lockDone(L,d.s.board,d.s.inventory);list=L.steps.map((x,k)=>({...x,done:L.seen[k]}));event=ok.length?'ok':'wait'
+  }else if(steps.length){
+   const inv={};for(const v of d.s.inventory)inv[v]=(inv[v]||0)+1
+   d.o.lock={key:lockKey(d.o),base:d.s.board.flatMap((c,i)=>c?[i]:[]),inv,seen:[...carry.map(()=>true),...steps.map(()=>false)],steps:[...carry,...steps.map(({from,...x})=>x)]}
+   list=[...carry.map(x=>({...x,done:true})),...list]
+   if(same)event=off.length?'off':swapped?'swap':old.steps.some((x,k)=>x.re&&now[k])?'rerolled':'replan'
+  }else if(same)event=off.length?'off':'ok'
+  save()
+ }
+ for(const x of list)x.img=x.item?await pic(medalPath(x.item)):x.id!=='path'&&artwork[x.id]?await pic('./assets/'+artwork[x.id]+'.webp'):''
+ const t=p.order,todo=list.find(x=>!x.done),cur=steps[0]?{...todo,from:steps[0].from}:todo?.opt?{...todo,from:d.s.inventory.indexOf(todo.item)}:null
+ const live=reachable(p.board),loot=p.board.flatMap((c,i)=>c&&c.id!=='access'&&restricted.includes(c.id)&&live.has(i)?[offerName(c.id)]:[])
+ return {geo,loot,rw:r.reward?rewardInfo():null,optional:!!p.optional,nearKey:!!p.nearKey,holds:!!p.holds,cur,list,event,ok,off,finished:!!p.finished,left:r.reward||p.redraw?[]:p.unused.map(n=>d.s.hand[n-1]).filter(Boolean).map(c=>T1[c.id]||zh[c.id]),why:p.why,reward:!!r.reward,redraw:!!p.redraw,blocked:!!p.blocked,order:t&&{kind:t.kind,title:t.title,steps:t.steps},goal:p.goal,tip:p.tip,warn:p.warnings.filter(t=>!/[A-I][1-9]/.test(t)).slice(0,1),bridge:p.cycle?.bridge??null}
+}
 function solve(){
  if(!$('#check')?.checked||!['plan','reward'].includes(d.o.stage)||d.uncertain.length)return
+ if(done)return msg('已經有打勾的步驟。請先保存進度，或直接貼遊戲目前的截圖。')
+ const issue=audit({...d,o:{...d.o,review:''}})
+ if(issue){html('#output','<div class="error">'+esc(issue)+'</div>');return}
  if(d.o.review){delete d.o.review;save()}
  worker?.terminate();worker=new Worker('./solve.js',{type:'module'})
  const w=worker;$('#solve').disabled=true;html('#output','<div class="call">正在找路，檢查每張牌能放哪裡…</div>')
  const end=err=>{if(worker!==w)return;w.terminate();worker=null;$('#solve').disabled=false
- if(err){p=null;board();html('#output','<div class="error">'+esc(err)+'</div>');return}
- done=0;preview=true;stagePanel();board();output()}
+  if(err){p=null;solveErr=err;stagePanel();board();html('#output','<div class="error">'+esc(err)+'</div>');solved?.();return}
+ done=0;preview=true;stagePanel();board();output();solved?.()}
  w.onmessage=e=>{
   if(worker!==w)return
   p=e.data.result
@@ -440,24 +541,28 @@ function autoAnalyze(){
  $('#check').checked=true
  solve()
 }
-async function ingest(file,forceReward=false){
+async function ingest(file,forceReward=false,live=false){
  if(!file||busy||document.querySelector('dialog[open]'))return
  const {o,s}=d
- let reward=forceReward||o.console||(o.stage==='run'&&s.rush&&runOrder(s.board,true).kind==='architect')
+ let reward=!live&&(forceReward||o.console||(o.stage==='run'&&s.rush&&runOrder(s.board,true).kind==='architect'))
  busy=true
  try{
  const old=d.sample?initial():s
  let result
  do{
-  result=await importShot(file,old,reward,s.rush,!o.console&&!forceReward&&s.rush&&o.stage!=='loot')
+  result=await importShot(file,old,reward,s.rush,live?s.rush:!o.console&&!forceReward&&s.rush&&o.stage!=='loot',live)
   if(result?.retry)file=result.retry
  }while(result?.retry)
- if(!result)return
+ if(!result||result.problem)return result
+ if(d.s!==s||d.o!==o)return
  reward=!!result.reward
  const incoming=result.patch
+ if(live){const cap=atlasRules(s).cap;incoming.board=incoming.board.map(c=>c&&c.t>cap&&c.id!=='path'?{...c,t:cap}:c)} // 階級看錯不該擋住放牌
+ // 手牌變多代表已經是下一趟：先把上一趟收掉，趟數才會對
+ if(live&&!reward&&!result.inTemple&&!d.sample&&((['run','loot'].includes(o.stage)||o.stage==='reward'&&incoming.hand.length)||(o.stage==='plan'&&o.lastShot&&incoming.hand.length>s.hand.length)))change(()=>{finishRound(d,o.recommended||'skip');delete o.recommended})
  if(result.inTemple){
   change(()=>{
-   if(d.sample){const mode=d.o.mode;d=fresh();d.o.mode=mode}
+   if(d.sample){const mode=d.o.mode;d=fresh();d.o.mode=mode;d.s.rush=mode!=='snake';d.s.snake=!d.s.rush}
    Object.assign(d.s,incoming)
    transition(d.o,'run')
    delete d.o.savedSafety
@@ -466,10 +571,11 @@ async function ingest(file,forceReward=false){
    d.notes=[]
    d.o.recommended=activeOrder(d).kind
   })
-  return
+  return result
  }
  const changes=boardDiff(old.board,incoming.board)
  const reviews=[result.review].filter(Boolean)
+ if(!reward&&!d.sample&&o.stage==='next'&&o.lastShot?.key!==fieldKey(incoming)){logCollapse({before:old.board,after:incoming.board,locks:o.locks,dim:result.uncertain,mode:o.mode,last:o.lastBoss,n:o.round-1});delete o.locks}
  const notes=result.notes.slice()
  if(reward){
   const checkedBoard=!d.sample&&(o.stage==='run'||o.placed)
@@ -490,8 +596,9 @@ async function ingest(file,forceReward=false){
   if(o.lastShot&&o.lastShot.round<o.round&&o.lastShot.key===fieldKey(incoming))reviews.push('棋盤和手牌跟上輪截圖相同，請確認貼的是本輪新圖。')
  }
  change(()=>{
-  if(d.sample){const mode=d.o.mode;d=fresh();d.o.mode=mode}
+  if(d.sample){const mode=d.o.mode;d=fresh();d.o.mode=mode;d.s.rush=mode!=='snake';d.s.snake=!d.s.rush}
   const opt=d.o
+  if(!reward&&!d.sample&&opt.stage==='plan'&&opt.lastShot?.round===opt.round&&incoming.hand.length<s.hand.length&&incoming.board.some((c,i)=>c&&!old.board[i]))opt.began=opt.round // 這輪已經放過牌
   const keepPlaced=opt.placed
   const fromNext=opt.stage==='next'
   transition(opt,reward?'reward':'plan')
@@ -507,11 +614,12 @@ async function ingest(file,forceReward=false){
    if(result.field)opt.field=result.field
    opt.lastShot={round:opt.round,key:fieldKey(incoming)}
   }
-  if(reviews.length)opt.review=reviews.join(' ')
+  if(reviews.length&&!live)opt.review=reviews.join(' ')
   d.uncertain=result.uncertain;d.notes=notes
  })
  autoAnalyze()
- }catch(e){msg('這張圖看不清楚。請貼完整遊戲截圖，或直接點棋盤加房間。')}finally{busy=false}
+ return result
+ }catch(e){if(live)return {problem:'error'};msg('這張圖看不清楚。請貼完整遊戲截圖，或直接點棋盤加房間。')}finally{busy=false}
 }
 $('#rewardFile').onchange=e=>{ingest(e.target.files[0],true);e.target.value=''}
 on('#upload',()=>$('#shot').click())
@@ -530,7 +638,7 @@ on('#more',()=>{
 $('#backup').onchange=async e=>{try{const next=read(await e.target.files[0].text());change(()=>d=next)}catch{msg('備份格式錯誤。')}e.target.value=''}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('[data-tab]').forEach(t=>{t.classList.toggle('sel',t===b);$('#'+t.dataset.tab).hidden=t!==b})
- if(b.dataset.tab==='totals')showStats($('#totals'))
+ if(b.dataset.tab==='totals'){html('#totals','<div id="tallies"></div><div id="falls"></div>');showStats($('#tallies'));showCollapse($('#falls'))}
  if(b.dataset.tab==='guide')window.scrollTo(0,0)
  if(b.dataset.tab==='profits')ledger($('#profits'))
 })

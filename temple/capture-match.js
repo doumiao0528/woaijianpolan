@@ -220,7 +220,7 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
   if (!geometry) return { board: null, uncertain }
   const { x, y, dx, dy } = geometry
   const covered = tooltip(image, geometry)
-  const hidden = []
+  const hidden = [], soft = []
   const types = templates
     .filter((t) => t.kind === 'room' && t.id !== 'sacrificial')
     .map((t) => ({ ...t, pts: t.smoothed }))
@@ -250,14 +250,15 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
       board[i] = ground
       continue
     }
-    const [name, score, , , , , second] = bestMatch(
+    const color = clipped ? null : chroma(image, cx, cy, dx * 0.21)
+    const [name, score, , , , runner, second] = bestMatch(
       image,
       types,
       cx,
       cy,
       sizes,
       radius,
-      clipped ? null : chroma(image, cx, cy, dx * 0.21),
+      color,
     )
     if (clipped && (score < 0.61 || score - second < 0.08)) continue
     if (score >= 0.46 && i !== 76) {
@@ -266,10 +267,18 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
       const tier = level >= minimum(id) && level <= rooms[id].max ? level : null
       board[i] = { id, t: tier }
       if (tier > minimum(id) && raisedByMedallion(image, cx, cy, dx, dy)) board[i].upgraded = true
-      if (!tier || score - second < 0.07 || score < 0.49) uncertain.push(i)
+      // A Legion banner shares its silhouette with a red Garrison banner.
+      // Require olive fabric and agreement on the numeral at adjacent baselines.
+      const legionFlag = id === 'legion' && runner === 'Garrison' && color &&
+        score >= 0.70 && score - second >= 0.025 &&
+        Math.abs(color[0]) < 0.14 && color[1] < -0.20 &&
+        (tier === 2 || tier === 3) &&
+        [1, -1].some(offset => readTier(image, cx, cy + offset, dx, dy) === tier)
+      if (!tier || (score - second < 0.07 && !legionFlag) || score < 0.49) uncertain.push(i)
+      if (!tier && (score - second >= 0.07 || legionFlag) && score >= 0.49) soft.push(i) // 房間認得出來，只有階級看不清
     } else uncertain.push(i)
   }
-  return { board, uncertain, hidden }
+  return { board, uncertain, hidden, soft }
 }
 
 // In the reward view a green player marker sometimes covers the middle
@@ -288,6 +297,7 @@ export function verifyRewardBoard(image,g,templates,layout){
  let sides
  const sizes=[.72,.78,.84,.9,.96,1].map(v=>v*g.dx)
  const unresolved=new Set(layout.uncertain)
+ layout.markers=[] // 綠色人像（玩家）站的格子
  for(const [k,c] of Object.entries(layout.board)){
   if(!c||c.id==='path')continue
   const i=+k,x=g.x+(i%9-Math.floor(i/9))*g.dx,y=g.y+(i%9+Math.floor(i/9))*g.dy
@@ -300,6 +310,7 @@ export function verifyRewardBoard(image,g,templates,layout){
    if(v>110&&v>r+12&&v>blue+26)green++
   }
   const marker=green>g.dx*g.dx*.006
+  if(marker)layout.markers.push(i)
   if(!marker&&!unresolved.has(i))continue
   const [outer,score,,,,,other]=bestMatch(image,edges,x,y,sizes,rad)
   const [main,full,,,,runner,second]=bestMatch(image,types,x,y,sizes,rad)

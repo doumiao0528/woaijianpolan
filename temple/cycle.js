@@ -1,3 +1,4 @@
+import {rewardEdges} from './connections.js'
 import {adj,afterRun,atlasRules,coord,eligible,options,paths,place,possibleDraws,reachable,tile} from './engine.js'
 import {bossRoute,doorsNeed} from './rush.js'
 import {architect} from './encounters.js'
@@ -20,10 +21,10 @@ const safe=(b,x,a)=>{
 export function keyBridges(b,s){
  const k=key(b),a=reachable(b),ways=[]
  if(k<0||a.has(k))return ways
- const frontier=options(b,a),cap=atlasRules(s).cap
+ const frontier=options(b,a),cap=atlasRules(s).cap,guarded=rewardEdges(b,a)
  for(const i of adj[k]){
   const near=frontier.get(i)
-  if(!near)continue
+  if(!near||guarded.has(i))continue
   const good=[],linked=[]
   for(const c of shapes){
    if(!eligible(b,i,c,near,a))continue
@@ -97,9 +98,9 @@ export function cycleInfo(s,o,p,blocked,ready){
  if(o.console){
   if(liveKey(s.board)){
    const from=coord(k)
-   return reachable(b).has(4)
+   return ready&&!doorsNeed(b)
     ?state(true,from+' 鑰匙房早就接好了，E1 也能走。這次選別的獎勵就好。')
-    :state(false,from+' 鑰匙房接好了，但還走不到 E1。先看一下哪裡斷了。')
+    :state(false,from+' 鑰匙房接好了。先核對 E1 的路和開門條件。')
   }
   if(k<0)return state(false,'沒看到鑰匙房，可能要多跑一趟。')
   const y=projected(b,s),best=keyBridges(y,s)[0]

@@ -34,3 +34,23 @@ export function reachable(b, from = 76) {
 export function needsConnection(c) {
   return !!c && c.id !== 'architect' && !restricted.includes(c.id)
 }
+
+// Only the frontier of a currently unreachable component can expose it.
+// Include a linked Architect or Royal Access Chamber in the component.
+// A lone access chamber remains a valid destination for the Queen run.
+export function rewardEdges(board, active = reachable(board)) {
+  const edge = new Set()
+  const seen = new Set(active)
+  for (let i = 0; i < board.length; i++) {
+    const c = board[i]
+    if (!c || seen.has(i) || c.id === 'access' || !restricted.includes(c.id)) continue
+    const group = reachable(board, i)
+    // 跟皇家通道室連在一起的獎勵房，去打女王時本來就會經過、順手能領，不該為了保留它而不去接鑰匙房
+    const keyed = [...group].some((j) => board[j].id === 'access')
+    for (const j of group) {
+      seen.add(j)
+      if (!keyed) for (const k of adj[j]) if (!board[k]) edge.add(k)
+    }
+  }
+  return edge
+}

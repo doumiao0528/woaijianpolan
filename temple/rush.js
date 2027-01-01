@@ -228,6 +228,7 @@ function findFinish(start, cards, cap) {
       distance: distances(board, costs, i).distance,
     }))
   const frontier = [...options(board, active).keys()]
+  if (!fields.length) return
   const least = Math.max(...fields.map(({ distance }) => Math.min(...frontier.map((i) => distance[i]))))
   if (least > remaining.length) return
   const seen = new Map()
@@ -237,6 +238,7 @@ function findFinish(start, cards, cap) {
     const goals = fields.filter((g) => !state.active.has(g.i))
     if (!goals.length) {
       const reached = { ...state, route: bossRoute(state.board) }
+      if (!reached.route.ready) return
       const finish = unlockDoors(reached, cards, cap)
       if (finish !== reached) budget -= 60
       if (lacksRooms(state, finish.board, finish.active)) return

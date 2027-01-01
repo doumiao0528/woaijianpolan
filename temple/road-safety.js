@@ -1,5 +1,5 @@
 import {adj,atlasRules,afterRun,coord,eligible,linked,options,place,reachable,royalAtRisk} from './engine.js'
-import {pathAnchor,direction} from './connections.js'
+import {pathAnchor,direction,rewardEdges} from './connections.js'
 import {restricted} from './rooms.js'
 import {doorsNeed} from './rush.js'
 
@@ -8,13 +8,14 @@ import {doorsNeed} from './rush.js'
 export const natural=c=>!!c&&pathAnchor(c)
 export function roadLine(b,omit=-1){
  if(!natural(b[76]))return []
+ const protectedCells=rewardEdges(b)
  const best=Array(81).fill(Infinity),via=Array(81).fill(-1),todo=[76]
  const k=b.findIndex(c=>c?.id==='access')
  best[76]=0
  while(todo.length){
   const i=todo.shift()
   for(const j of adj[i]){
-   if(j===omit||b[j]&&!natural(b[j]))continue
+   if(j===omit||protectedCells.has(j)||b[j]&&!natural(b[j]))continue
    const price=best[i]+1+(b[j]?0:100+(j%9===4?0:3)+(j!==4&&adj[j].includes(k)?850:0))
    if(price>=best[j])continue
    via[j]=i;best[j]=price;todo.push(j)
@@ -136,6 +137,7 @@ export function forecastRoad(s,p,order){
  const checks=stress(y,b,x=>prior(x).has(endpoint)&&natural(x[endpoint]))
  const messages=[]
  if(nonRoad.length)messages.push(nonRoad.join('、')+' 已經有房間或舊路。'+(route.length?'主路改從旁邊繞。':'現在找不到全用路徑的走法。'))
+ if(!route.length&&!nonRoad.length)messages.push('找不到能保住未接獎勵房的全道路路線，先核對亮格。')
  if(gaps.length)messages.push('還要鋪 '+gaps.map(coord).join(' → ')+'。這幾格先別放房間。')
  if(route.length&&!gaps.length)messages.push('E9 到 E1 全是路徑。')
  if(report.changes.some(i=>b[i]?.id!=='architect'))messages.push('離開後可能變掉的格子有 '+report.changes.filter(i=>b[i]?.id!=='architect').map(coord).join('、')+'。')
@@ -158,7 +160,8 @@ export function repairCost(b){
  const gaps=route.filter(i=>!b[i])
  const key=b.findIndex(c=>c?.id==='access')
  const line=new Set(route)
- const candidates=key<0?[]:adj[key].filter(i=>!b[i]&&!line.has(i)&&adj[i].some(j=>line.has(j)))
+ const guarded=rewardEdges(b)
+ const candidates=key<0?[]:adj[key].filter(i=>!b[i]&&!guarded.has(i)&&!line.has(i)&&adj[i].some(j=>line.has(j)))
  const minDistance=key<0?0:Math.min(...route.map(j=>Math.abs(key%9-j%9)+Math.abs(Math.floor(key/9)-Math.floor(j/9))))
  return {count:gaps.length+Math.max(0,minDistance-1),gaps,bridge:candidates.find(i=>adj[i].some(j=>line.has(j)&&natural(b[j])))??candidates[0]??null}
 }
