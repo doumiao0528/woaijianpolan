@@ -490,7 +490,7 @@ window.liveShot=async file=>{
   const id=a.card?.id,src=a.card?.source,item=a.card?(src?d.s.inventory[src-1]:null):d.s.inventory[a.medalIndex]
   return {i:a.i,...(id?{id}:{}),...(item?{item}:{}),...(src?{src:1}:{}),name:item?medalName(item).split('・').join('：'):r.reward?offerName(id):T1[id]||zh[id]||a.text,mask:id==='path'?a.card.mask:0,from:item?(src?src-1:a.medalIndex):a.index}
  })
- if(p.tipLock&&!r.reward&&!p.kept)steps.push({i:p.tipLock.i,item:'lock',opt:1,name:medalName('lock').split('・').join('：'),mask:0,from:p.tipLock.n})
+ if(p.tipLock&&!r.reward&&!p.kept&&!(same&&old.steps.some((x,k)=>now[k]&&x.item==='lock'&&x.i===p.tipLock.i)))steps.push({i:p.tipLock.i,item:'lock',opt:1,name:medalName('lock').split('・').join('：'),mask:0,from:p.tipLock.n})
  const re=!r.reward&&p.redraw?{i:76,item:'reroll',opt:1,re:1,why:p.why,name:'用聖徽重骰手牌',mask:0,from:d.s.inventory.indexOf('reroll')}:null
  if(re)steps.push(re)
  let list=steps.map(x=>({...x,done:false})),event='start'
@@ -503,7 +503,7 @@ window.liveShot=async file=>{
    d.o.lock={key:lockKey(d.o),base:d.s.board.flatMap((c,i)=>c?[i]:[]),inv,seen:[...carry.map(()=>true),...steps.map(()=>false)],steps:[...carry,...steps.map(({from,...x})=>x)]}
    list=[...carry.map(x=>({...x,done:true})),...list]
    if(same)event=off.length?'off':swapped?'swap':old.steps.some((x,k)=>x.re&&now[k])?'rerolled':'replan'
-  }else if(same)event=off.length?'off':'ok'
+  }else if(same){event=off.length?'off':'ok';old.seen=now}
   save()
  }
  for(const x of list)x.img=x.item?await pic(medalPath(x.item)):x.id!=='path'&&artwork[x.id]?await pic('./assets/'+artwork[x.id]+'.webp'):''

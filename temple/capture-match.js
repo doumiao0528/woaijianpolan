@@ -214,6 +214,21 @@ function tooltip(image, geometry) {
   }
 }
 
+// 用過保房聖徽的格子，左下方有一個小鎖頭：上半暖白、下半青藍
+function lockMark({ pixels, w, h }, cx, cy, dx, dy) {
+  const l = Math.round(cx - 0.31 * dx), r = Math.round(cx - 0.09 * dx), t = Math.round(cy + 0.2 * dy), b = Math.round(cy + 0.5 * dy)
+  if (l < 0 || r >= w || t < 0 || b >= h) return false
+  let cream = 0, cyan = 0
+  for (let y = t; y < b; y++)
+    for (let x = l; x < r; x++) {
+      const k = (y * w + x) * 4, R = pixels[k], G = pixels[k + 1], B = pixels[k + 2]
+      if (R > 170 && G > 170 && B > 110 && R > B + 5) cream++
+      else if (B > 150 && B > R + 35 && G > R + 5) cyan++
+    }
+  const unit = (dx * dx) / 1e4
+  return cream > 20 * unit && cyan > 5.5 * unit
+}
+
 export function readLayout(image, geometry, templates, readGround, readTier, raisedByMedallion) {
   const board = {},
     uncertain = []
@@ -279,6 +294,8 @@ export function readLayout(image, geometry, templates, readGround, readTier, rai
       if (!tier && (score - second >= 0.07 || legionFlag) && score >= 0.49) soft.push(i) // 房間認得出來，只有階級看不清
     } else uncertain.push(i)
   }
+  for (const [i, c] of Object.entries(board))
+    if (c && c.id !== 'architect' && +i !== 76 && lockMark(image, x + (i % 9 - Math.floor(i / 9)) * dx, y + (i % 9 + Math.floor(i / 9)) * dy, dx, dy)) c.locked = true
   return { board, uncertain, hidden, soft }
 }
 

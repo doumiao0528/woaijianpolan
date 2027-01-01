@@ -17,8 +17,8 @@ function readTile(card, previous) {
   const t = card.t ?? same?.t ?? minimum(id)
   const mask = id === 'path' ? (card.mask ?? same?.mask) : 15
   if (!paths.includes(mask) || !Number.isInteger(t) || t < minimum(id) || t > rooms[id].max) return
-  if (id === 'path' && previous && !same) return { ...tile(id, t, mask), converted: true }
-  return recordedRoom({ ...(same ?? tile(id)), t, mask, ...(typeof card.upgraded === "boolean" ? { upgraded: card.upgraded } : {}) })
+  if (id === 'path' && previous && !same) return { ...tile(id, t, mask), converted: true, ...(card.locked === true ? { locked: true } : {}) }
+  return recordedRoom({ ...(same ?? tile(id)), t, mask, ...(card.locked === true ? { locked: true } : {}), ...(typeof card.upgraded === "boolean" ? { upgraded: card.upgraded } : {}) })
 }
 
 function readBoard(state, cells) {
