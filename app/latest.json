@@ -1,15 +1,15 @@
 {
- "version": "1.20.2",
- "notes": "白裝底材查價改準；神廟認得出綠色蛇旗的軍團營房",
+ "version": "1.20.3",
+ "notes": "神廟：畫面較亮或格子發綠光時，空格不再被說看不清楚",
  "files": {
   "core.js": "5eb6cf5946a8950c0c1c98bfe570ddc8b499a41c61a9514e9f6ad14b4ea64bd9",
-  "engine.js": "ded298f9a73d908811bd2a6fd7bb76554c57fc8a7891b380a35ee80cf1537ca6",
+  "engine.js": "b3a58a7458158c9c8024bbda50c819254ffd3ce782762237ed7a7b5e368bd7d3",
   "main.js": "0ce1e3330dfd730b10af49bdba51e23eeeef78933ee4b2e23a933440cc80307e",
   "preload.js": "193c7ff68674414a6c44d72106007cd8093e16b998066c61728dbfb7b2ba2935",
-  "ui.js": "00aa56246c93a3208bfbf11c2750f4173bb00690912bfa4b1511dacf8e53d592",
+  "ui.js": "08b224cc004735556fb1ead531ac27f24104724da0e9169c9d27ee48a092da18",
   "index.html": "ac8d992191ac58f3e64865e307fb5c2b47d3d46caf9ec16a7134c8e30ff72fdc",
   "face.png": "a58a3f0c5f9aa898e763448f3666b511f4c3908dd467058e603fb88312154774",
   "icon.ico": "db1e4c4f9b0b82e8fa46ea0d339824deb7ec4a127edf6ec5041abd24b86ccf1f",
-  "package.json": "5c5a88deabebb2a8d6baa73cf6d3b52cd0bf1af3ccca5d07394285c0ce00fe11"
+  "package.json": "6690b4ba395c1c9dac4aab3f9a9463680c49719d0114fb0dce36e85c6c4f4187"
  }
 }

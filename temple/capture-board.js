@@ -157,7 +157,7 @@ function axisOrigin(signal, step) {
 const lighting = new WeakMap()
 
 function calibrate(image, x, y, dx, dy) {
-  const { g, w, h } = image
+  const { g, w, h, pixels } = image
   const shadows = []
   const highlights = []
   for (let i = 0; i < 81; i++) {
@@ -176,7 +176,9 @@ function calibrate(image, x, y, dx, dy) {
             const py = Math.round(cy + v * (d - t) * dy)
             const level = g[py * w + px]
             dark = Math.min(dark, level)
-            bright = Math.max(bright, level)
+            // 點選手牌或聖徽時，能放的格子會發綠光，比金框還亮，不能拿來當亮度基準
+            const k = (py * w + px) * 4
+            if (pixels[k + 1] <= pixels[k] + 12) bright = Math.max(bright, level)
           }
           shadows.push(dark)
           highlights.push(bright)
@@ -189,7 +191,7 @@ function calibrate(image, x, y, dx, dy) {
   const floor = shadows[Math.floor(shadows.length * 0.14)]
   const border = highlights[Math.floor(highlights.length * 0.018)]
   const scale = (border - floor) / 82
-  if (scale > 0.5 && scale < 2.25 && floor < 26) lighting.set(image, { floor, scale })
+  if (scale > 0.5 && floor < 26) lighting.set(image, { floor, scale: Math.min(scale, 2.25) })
   else lighting.delete(image)
 }
 
@@ -328,8 +330,8 @@ export function readGround(image, x, y, dx, dy) {
   }
   if (
     level >= 1 &&
-    level < tone(image, 15) &&
-    peak < tone(image, 24) &&
+    level < Math.max(18, tone(image, 15)) &&
+    peak < Math.max(28, tone(image, 24)) &&
     visibleEdges(image, x, y, dx, dy, level)
   )
     return null
